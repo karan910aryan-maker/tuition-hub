@@ -89,37 +89,12 @@
     </form>
   </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import {
-      getAuth,
-      signInWithEmailAndPassword,
-      createUserWithEmailAndPassword,
-      onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDocs,
-      updateDoc,
-      query,
-      where,
-      limit
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  <script>
+    const API_BASE = "https://YOUR_WORKER_URL";
 
-    const firebaseConfig = {
-      apiKey: "YOUR_FIREBASE_API_KEY",
-      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-      projectId: "YOUR_PROJECT_ID",
-      storageBucket: "YOUR_PROJECT_ID.appspot.com",
-      messagingSenderId: "YOUR_SENDER_ID",
-      appId: "YOUR_APP_ID"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
+    if (localStorage.getItem("tuition_user")) {
+      window.location.href = "dashboard.html";
+    }
 
     function showMsg(text, isError = false) {
       const box = document.getElementById("msgBox");
@@ -132,7 +107,7 @@
       box.classList.remove("hidden");
     }
 
-    window.setMode = function (mode) {
+    function setMode(mode) {
       const isLogin = mode === "login";
       document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
       document.getElementById("signupForm").classList.toggle("hidden", isLogin);
@@ -142,15 +117,15 @@
       document.getElementById("tabSignup").className = !isLogin
         ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950"
         : "py-2 rounded-lg text-sm font-semibold text-slate-300";
-    };
+    }
 
-    window.toggleRoleFields = function () {
+    function toggleRoleFields() {
       const role = document.getElementById("roleSelect").value;
       document.getElementById("teacherFields").classList.toggle("hidden", role !== "teacher");
       document.getElementById("parentFields").classList.toggle("hidden", role !== "parent");
-    };
+    }
 
-    window.handleLogin = async function (e) {
+    async function handleLogin(e) {
       e.preventDefault();
       const btn = document.getElementById("loginBtn");
       btn.disabled = true;
@@ -158,109 +133,68 @@
       try {
         const email = document.getElementById("loginEmail").value.trim();
         const password = document.getElementById("loginPassword").value;
-        await signInWithEmailAndPassword(auth, email, password);
+        const res = await fetch(`${API_BASE}/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.user) throw new Error(data.error || "Login failed");
+        localStorage.setItem("tuition_user", JSON.stringify(data.user));
         window.location.href = "dashboard.html";
       } catch (err) {
         showMsg(err.message || "Login failed", true);
         btn.disabled = false;
         btn.textContent = "Login";
       }
-    };
+    }
 
-    window.handleSignup = async function (e) {
+    async function handleSignup(e) {
       e.preventDefault();
       const btn = document.getElementById("signupBtn");
       btn.disabled = true;
       btn.textContent = "Creating Account...";
-
       try {
         const role = document.getElementById("roleSelect").value;
         const full_name = document.getElementById("fullName").value.trim();
         const phone = document.getElementById("phone").value.trim();
         const email = document.getElementById("signupEmail").value.trim();
         const password = document.getElementById("signupPassword").value;
+        const tuition_name = document.getElementById("tuitionName").value.trim();
+        const tuition_code = document.getElementById("tuitionCode").value.trim();
+        const link_tuition_code = document.getElementById("linkTuitionCode").value.trim();
+        const link_student_code = document.getElementById("linkStudentCode").value.trim();
 
-        let tuition_name = null;
-        let tuition_code = null;
-        let linkTuitionCode = null;
-        let linkStudentCode = null;
-
-        if (role === "teacher") {
-          tuition_name = document.getElementById("tuitionName").value.trim() || "My Tuition";
-          const baseName = (full_name.split(" ")[0] || "TUITION").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-          tuition_code = (
-            document.getElementById("tuitionCode").value.trim() ||
-            `${baseName}-${Math.floor(100 + Math.random() * 900)}`
-          ).toUpperCase();
-
-          const codeSnap = await getDocs(
-            query(collection(db, "profiles"), where("tuition_code", "==", tuition_code), limit(1))
-          );
-          if (!codeSnap.empty) {
-            throw new Error("Yeh Tuition Code pehle se use ho raha hai. Koi aur code daalein.");
-          }
-        } else {
-          linkTuitionCode = document.getElementById("linkTuitionCode").value.trim().toUpperCase();
-          linkStudentCode = document.getElementById("linkStudentCode").value.trim().toUpperCase();
-          if (!linkTuitionCode || !linkStudentCode) {
-            throw new Error("Parent ko Tuition Code aur Student Code dono daalna zaroori hai.");
-          }
-        }
-
-        const cred = await createUserWithEmailAndPassword(auth, email, password);
-        const userId = cred.user.uid;
-
-        await setDoc(doc(db, "profiles", userId), {
-          id: userId,
-          full_name,
-          role,
-          tuition_name,
-          tuition_code,
-          phone,
-          created_at: new Date().toISOString()
+        const res = await fetch(`${API_BASE}/signup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            role,
+            full_name,
+            phone,
+            email,
+            password,
+            tuition_name,
+            tuition_code,
+            link_tuition_code,
+            link_student_code
+          })
         });
+        const data = await res.json();
+        if (!res.ok || !data.user) throw new Error(data.error || "Signup failed");
 
-        if (role === "parent") {
-          const teacherSnap = await getDocs(
-            query(collection(db, "profiles"), where("tuition_code", "==", linkTuitionCode), limit(1))
-          );
-          if (teacherSnap.empty) {
-            throw new Error("Invalid Tuition Code! Teacher se sahi code confirm karein.");
-          }
-          const teacherId = teacherSnap.docs[0].id;
-
-          const stuSnap = await getDocs(
-            query(
-              collection(db, "students"),
-              where("teacher_id", "==", teacherId),
-              where("student_code", "==", linkStudentCode),
-              limit(1)
-            )
-          );
-          if (stuSnap.empty) {
-            throw new Error("Student Code match nahi hua! Teacher se Student Code check karein.");
-          }
-
-          await updateDoc(doc(db, "students", stuSnap.docs[0].id), {
-            parent_id: userId
-          });
-        }
-
-        const codeMsg = role === "teacher" ? ` Tuition Code: ${tuition_code}` : "";
+        localStorage.setItem("tuition_user", JSON.stringify(data.user));
+        const codeMsg = data.user.role === "teacher" && data.user.tuition_code
+          ? ` Tuition Code: ${data.user.tuition_code}`
+          : "";
         showMsg(`Account ban gaya!${codeMsg} Dashboard khul raha hai...`);
-        setTimeout(() => (window.location.href = "dashboard.html"), 1100);
+        setTimeout(() => (window.location.href = "dashboard.html"), 1000);
       } catch (err) {
         showMsg(err.message || "Signup failed", true);
         btn.disabled = false;
         btn.textContent = "Create Account";
       }
-    };
-
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        window.location.href = "dashboard.html";
-      }
-    });
+    }
   </script>
 </body>
 </html>
