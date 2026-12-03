@@ -1,1 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tuition Hub — Dashboard</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-12">
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+    <div>
+      <h1 id="headerTitle" class="font-bold text-lg text-white">Tuition Hub</h1>
+      <p id="headerSub" class="text-xs text-emerald-400">Loading...</p>
+    </div>
+    <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Logout</button>
+  </header>
 
+  <main class="max-w-3xl mx-auto p-4 space-y-6">
+    <section id="teacherView" class="hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="font-semibold text-base mb-3">Add New Student</h2>
+        <form onsubmit="addStudent(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="stuName" type="text" required placeholder="Student Name" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="stuBatch" type="text" required placeholder="Batch (e.g. Class 10 Morning)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="stuFee" type="number" required placeholder="Monthly Fee (₹)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="stuPhone" type="tel" required placeholder="Parent WhatsApp (10 digits)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="stuCode" type="text" required placeholder="Student Code (e.g. STU-101)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm uppercase" />
+          <button type="submit" class="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm">+ Add Student</button>
+        </form>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Attendance Date</label>
+          <input id="attDate" type="date" onchange="loadTeacherData()" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Fee Month</label>
+          <input id="feeMonth" type="text" onchange="loadTeacherData()" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm w-32" />
+        </div>
+      </div>
+
+      <div class="space-y-3">
+        <h2 class="font-semibold text-base">Students (Attendance & Monthly Fee)</h2>
+        <div id="teacherStudentList" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <section id="parentView" class="hidden space-y-6">
+      <div id="parentChildCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-4"></div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="font-semibold text-base mb-3">Recent Attendance</h2>
+        <div id="parentAttendanceList" class="space-y-2 text-sm"></div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="font-semibold text-base mb-3">Fee Records</h2>
+        <div id="parentFeeList" class="space-y-2 text-sm"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SUPABASE_URL = "https://bvjhawcslyyhxcziihqzn.supabase.co";
+    const SUPABASE_ANON_KEY = "YOUR_PUBLISHABLE_KEY";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let currentUser = null;
+    let currentProfile = null;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+    const defaultMonth = new Date().toLocaleString("en-US", { month: "short", year: "numeric" });
+
+    document.getElementById("attDate").value = todayStr;
+    document.getElementById("feeMonth").value = defaultMonth;
+
+    async function init() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return (window.location.href = "index.html");
+      currentUser = session.user;
+
+      const { data: profile } = await sb.from("profiles").select("*").eq("id", currentUser.id).single();
+      currentProfile = profile;
+
+      document.getElementById("headerTitle").textContent = profile.tuition_name || "Tuition Hub";
+      document.getElementById("headerSub").textContent = profile.role === "teacher"
+        ? `Teacher: ${profile.full_name} • Code: ${profile.tuition_code}`
+        : `Parent: ${profile.full_name}`;
+
+      if (profile.role === "teacher") {
+        document.getElementById("teacherView").classList.remove("hidden");
+        await loadTeacherData();
+      } else {
+        document.getElementById("parentView").classList.remove("hidden");
+        await loadParentData();
+      }
+    }
+
+    async function addStudent(e) {
+      e.preventDefault();
+      const student_name = document.getElementById("stuName").value.trim();
+      const batch_name = document.getElementById("stuBatch").value.trim();
+      const monthly_fee = Number(document.getElementById("stuFee").value);
+      const parent_phone = document.getElementById("stuPhone").value.trim();
+      const student_code = document.getElementById("stuCode").value.trim().toUpperCase();
+
+      const { data: stu, error } = await sb.from("students").insert({
+        teacher_id: currentUser.id,
+        student_name,
+        batch_name,
+        monthly_fee,
+        parent_phone,
+        student_code
+      }).select().single();
+
+      if (error) return alert("Error: " + error.message);
+
+      const month_year = document.getElementById("feeMonth").value.trim() || defaultMonth;
+      await sb.from("fees").insert({
+        teacher_id: currentUser.id,
+        student_id: stu.id,
+        month_year,
+        amount: monthly_fee,
+        status: "Pending"
+      });
+
+      e.target.reset();
+      await loadTeacherData();
+    }
+
+    async function loadTeacherData() {
+      const attDate = document.getElementById("attDate").value || todayStr;
+      const feeMonth = document.getElementById("feeMonth").value.trim() || defaultMonth;
+
+      const { data: students } = await sb.from("students").select("*").eq("teacher_id", currentUser.id).order("created_at");
+      const { data: attRows } = await sb.from("attendance").select("*").eq("teacher_id", currentUser.id).eq("date", attDate);
+      const { data: feeRows } = await sb.from("fees").select("*").eq("teacher_id", currentUser.id).eq("month_year", feeMonth);
+
+      const attMap = Object.fromEntries((attRows || []).map(r => [r.student_id, r.status]));
+      const feeMap = Object.fromEntries((feeRows || []).map(r => [r.student_id, r]));
+
+      const container = document.getElementById("teacherStudentList");
+      container.innerHTML = "";
+
+      if (!students || students.length === 0) {
+        container.innerHTML = `<p class="text-sm text-slate-400">Abhi koi student add nahi hua hai. Upar form se add karein.</p>`;
+        return;
+      }
+
+      for (const s of students) {
+        const status = attMap[s.id] || "Unmarked";
+        const fee = feeMap[s.id] || { status: "Pending", amount: s.monthly_fee };
+        const isPaid = fee.status === "Paid";
+
+        const waText = encodeURIComponent(
+          `Namaste, ${s.student_name} (${s.batch_name}) ki ${feeMonth} ki tuition fee ₹${fee.amount} pending hai. Kripya jald jama kar dein. - ${currentProfile.tuition_name || currentProfile.full_name}`
+        );
+        const cleanPhone = s.parent_phone.replace(/\D/g, "");
+        const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
+
+        const card = document.createElement("div");
+        card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+        card.innerHTML = `
+          <div>
+            <div class="font-semibold text-white">${s.student_name} <span class="text-xs text-slate-400">(${s.student_code})</span></div>
+            <div class="text-xs text-slate-400">${s.batch_name} • Fee: ₹${s.monthly_fee} • 📱 ${s.parent_phone}</div>
+            <div class="text-xs mt-1">
+              Attendance (${attDate}): <span class="font-semibold ${status === "Present" ? "text-emerald-400" : status === "Absent" ? "text-rose-400" : "text-amber-400"}">${status}</span> •
+              Fee (${feeMonth}): <span class="font-semibold ${isPaid ? "text-emerald-400" : "text-rose-400"}">${fee.status}</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="markAtt('${s.id}', 'Present')" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-700 text-xs font-semibold">Present</button>
+            <button onclick="markAtt('${s.id}', 'Absent')" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700 text-xs font-semibold">Absent</button>
+            <button onclick="toggleFee('${s.id}', ${s.monthly_fee}, '${isPaid ? "Pending" : "Paid"}')" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-700 text-xs font-semibold">${isPaid ? "Mark Pending" : "Mark Paid"}</button>
+            ${!isPaid ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
+          </div>
+        `;
+        container.appendChild(card);
+      }
+    }
+
+    async function markAtt(studentId, status) {
+      const date = document.getElementById("attDate").value || todayStr;
+      await sb.from("attendance").upsert({
+        teacher_id: currentUser.id,
+        student_id: studentId,
+        date,
+        status
+      }, { onConflict: "student_id,date" });
+      await loadTeacherData();
+    }
+
+    async function toggleFee(studentId, amount, newStatus) {
+      const month_year = document.getElementById("feeMonth").value.trim() || defaultMonth;
+      await sb.from("fees").upsert({
+        teacher_id: currentUser.id,
+        student_id: studentId,
+        month_year,
+        amount,
+        status: newStatus,
+        paid_date: newStatus === "Paid" ? todayStr : null
+      }, { onConflict: "student_id,month_year" });
+      await loadTeacherData();
+    }
+
+    async function loadParentData() {
+      const { data: students } = await sb.from("students").select("*").eq("parent_id", currentUser.id);
+      if (!students || students.length === 0) {
+        document.getElementById("parentChildCard").innerHTML = `<p class="text-sm text-amber-400">Aapki ID abhi kisi student se link nahi hui hai. Teacher se Tuition Code aur Student Code verify karein.</p>`;
+        return;
+      }
+
+      const child = students[0];
+      document.getElementById("parentChildCard").innerHTML = `
+        <h2 class="text-lg font-bold text-white">${child.student_name}</h2>
+        <p class="text-xs text-slate-400">Batch: ${child.batch_name} • Student Code: ${child.student_code} • Monthly Fee: ₹${child.monthly_fee}</p>
+      `;
+
+      const { data: att } = await sb.from("attendance").select("*").eq("student_id", child.id).order("date", { ascending: false }).limit(20);
+      document.getElementById("parentAttendanceList").innerHTML = (att && att.length)
+        ? att.map(a => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${a.date}</span><span class="font-semibold ${a.status === "Present" ? "text-emerald-400" : "text-rose-400"}">${a.status}</span></div>`).join("")
+        : `<p class="text-slate-400">Abhi attendance record nahi hai.</p>`;
+
+      const { data: fees } = await sb.from("fees").select("*").eq("student_id", child.id).order("created_at", { ascending: false });
+      document.getElementById("parentFeeList").innerHTML = (fees && fees.length)
+        ? fees.map(f => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${f.month_year} — ₹${f.amount}</span><span class="font-semibold ${f.status === "Paid" ? "text-emerald-400" : "text-rose-400"}">${f.status}</span></div>`).join("")
+        : `<p class="text-slate-400">Abhi fee record nahi hai.</p>`;
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+      window.location.href = "index.html";
+    }
+
+    init();
+  </script>
+</body>
+</html>
