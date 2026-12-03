@@ -19,13 +19,15 @@
   </header>
 
   <main class="max-w-3xl mx-auto p-4 space-y-6">
+    <div id="dashNotice" class="hidden p-3 rounded-xl text-sm bg-rose-950 text-rose-200 border border-rose-800"></div>
+
     <section id="teacherView" class="hidden space-y-6">
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <h2 class="font-semibold text-base mb-3">Add New Student</h2>
         <form onsubmit="addStudent(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <input id="stuName" type="text" required placeholder="Student Name" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
           <input id="stuBatch" type="text" required placeholder="Batch (e.g. Class 10 Morning)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-          <input id="stuFee" type="number" required placeholder="Monthly Fee (₹)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
+          <input id="stuFee" type="number" min="0" required placeholder="Monthly Fee (₹)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
           <input id="stuPhone" type="tel" required placeholder="Parent WhatsApp (10 digits)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
           <input id="stuCode" type="text" required placeholder="Student Code (e.g. STU-101)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm uppercase" />
           <button type="submit" class="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm">+ Add Student</button>
@@ -39,7 +41,7 @@
         </div>
         <div>
           <label class="block text-xs text-slate-400 mb-1">Fee Month</label>
-          <input id="feeMonth" type="text" onchange="loadTeacherData()" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm w-32" />
+          <input id="feeMonth" type="month" onchange="loadTeacherData()" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
         </div>
       </div>
 
@@ -72,20 +74,40 @@
     let currentUser = null;
     let currentProfile = null;
 
-    const todayStr = new Date().toISOString().split("T")[0];
-    const defaultMonth = new Date().toLocaleString("en-US", { month: "short", year: "numeric" });
+    const now = new Date();
+    const todayStr = now.toISOString().split("T")[0];
+    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     document.getElementById("attDate").value = todayStr;
     document.getElementById("feeMonth").value = defaultMonth;
 
+    function showNotice(msg) {
+      const el = document.getElementById("dashNotice");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
     async function init() {
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session) return (window.location.href = "index.html");
+      const { data: { session }, error: sessErr } = await sb.auth.getSession();
+      if (sessErr || !session) {
+        window.location.href = "index.html";
+        return;
+      }
       currentUser = session.user;
 
-      const { data: profile } = await sb.from("profiles").select("*").eq("id", currentUser.id).single();
-      currentProfile = profile;
+      const { data: profile, error: profErr } = await sb
+        .from("profiles")
+        .select("*")
+        .eq("id", currentUser.id)
+        .single();
 
+      if (profErr || !profile) {
+        document.getElementById("headerSub").textContent = "Profile not found";
+        showNotice("Aapka profile record database mein nahi mila. Kripya Logout karke dubara signup karein.");
+        return;
+      }
+
+      currentProfile = profile;
       document.getElementById("headerTitle").textContent = profile.tuition_name || "Tuition Hub";
       document.getElementById("headerSub").textContent = profile.role === "teacher"
         ? `Teacher: ${profile.full_name} • Code: ${profile.tuition_code}`
@@ -117,10 +139,13 @@
         student_code
       }).select().single();
 
-      if (error) return alert("Error: " + error.message);
+      if (error) {
+        alert("Student add error: " + error.message);
+        return;
+      }
 
-      const month_year = document.getElementById("feeMonth").value.trim() || defaultMonth;
-      await sb.from("fees").insert({
+      const month_year = document.getElementById("feeMonth").value || defaultMonth;
+      const { error: feeErr } = await sb.from("fees").insert({
         teacher_id: currentUser.id,
         student_id: stu.id,
         month_year,
@@ -128,17 +153,40 @@
         status: "Pending"
       });
 
+      if (feeErr) {
+        alert("Fee init error: " + feeErr.message);
+      }
+
       e.target.reset();
       await loadTeacherData();
     }
 
     async function loadTeacherData() {
       const attDate = document.getElementById("attDate").value || todayStr;
-      const feeMonth = document.getElementById("feeMonth").value.trim() || defaultMonth;
+      const feeMonth = document.getElementById("feeMonth").value || defaultMonth;
 
-      const { data: students } = await sb.from("students").select("*").eq("teacher_id", currentUser.id).order("created_at");
-      const { data: attRows } = await sb.from("attendance").select("*").eq("teacher_id", currentUser.id).eq("date", attDate);
-      const { data: feeRows } = await sb.from("fees").select("*").eq("teacher_id", currentUser.id).eq("month_year", feeMonth);
+      const { data: students, error: stuErr } = await sb
+        .from("students")
+        .select("*")
+        .eq("teacher_id", currentUser.id)
+        .order("created_at");
+
+      if (stuErr) {
+        showNotice("Students load error: " + stuErr.message);
+        return;
+      }
+
+      const { data: attRows } = await sb
+        .from("attendance")
+        .select("*")
+        .eq("teacher_id", currentUser.id)
+        .eq("date", attDate);
+
+      const { data: feeRows } = await sb
+        .from("fees")
+        .select("*")
+        .eq("teacher_id", currentUser.id)
+        .eq("month_year", feeMonth);
 
       const attMap = Object.fromEntries((attRows || []).map(r => [r.student_id, r.status]));
       const feeMap = Object.fromEntries((feeRows || []).map(r => [r.student_id, r]));
@@ -159,7 +207,7 @@
         const waText = encodeURIComponent(
           `Namaste, ${s.student_name} (${s.batch_name}) ki ${feeMonth} ki tuition fee ₹${fee.amount} pending hai. Kripya jald jama kar dein. - ${currentProfile.tuition_name || currentProfile.full_name}`
         );
-        const cleanPhone = s.parent_phone.replace(/\D/g, "");
+        const cleanPhone = (s.parent_phone || "").replace(/\D/g, "");
         const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
 
         const card = document.createElement("div");
@@ -177,7 +225,7 @@
             <button onclick="markAtt('${s.id}', 'Present')" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-700 text-xs font-semibold">Present</button>
             <button onclick="markAtt('${s.id}', 'Absent')" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700 text-xs font-semibold">Absent</button>
             <button onclick="toggleFee('${s.id}', ${s.monthly_fee}, '${isPaid ? "Pending" : "Paid"}')" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-700 text-xs font-semibold">${isPaid ? "Mark Pending" : "Mark Paid"}</button>
-            ${!isPaid ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
+            ${!isPaid && waPhone ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
           </div>
         `;
         container.appendChild(card);
@@ -186,18 +234,23 @@
 
     async function markAtt(studentId, status) {
       const date = document.getElementById("attDate").value || todayStr;
-      await sb.from("attendance").upsert({
+      const { error } = await sb.from("attendance").upsert({
         teacher_id: currentUser.id,
         student_id: studentId,
         date,
         status
       }, { onConflict: "student_id,date" });
+
+      if (error) {
+        alert("Attendance error: " + error.message);
+        return;
+      }
       await loadTeacherData();
     }
 
     async function toggleFee(studentId, amount, newStatus) {
-      const month_year = document.getElementById("feeMonth").value.trim() || defaultMonth;
-      await sb.from("fees").upsert({
+      const month_year = document.getElementById("feeMonth").value || defaultMonth;
+      const { error } = await sb.from("fees").upsert({
         teacher_id: currentUser.id,
         student_id: studentId,
         month_year,
@@ -205,11 +258,25 @@
         status: newStatus,
         paid_date: newStatus === "Paid" ? todayStr : null
       }, { onConflict: "student_id,month_year" });
+
+      if (error) {
+        alert("Fee update error: " + error.message);
+        return;
+      }
       await loadTeacherData();
     }
 
     async function loadParentData() {
-      const { data: students } = await sb.from("students").select("*").eq("parent_id", currentUser.id);
+      const { data: students, error: stuErr } = await sb
+        .from("students")
+        .select("*")
+        .eq("parent_id", currentUser.id);
+
+      if (stuErr) {
+        showNotice("Student link error: " + stuErr.message);
+        return;
+      }
+
       if (!students || students.length === 0) {
         document.getElementById("parentChildCard").innerHTML = `<p class="text-sm text-amber-400">Aapki ID abhi kisi student se link nahi hui hai. Teacher se Tuition Code aur Student Code verify karein.</p>`;
         return;
@@ -221,12 +288,23 @@
         <p class="text-xs text-slate-400">Batch: ${child.batch_name} • Student Code: ${child.student_code} • Monthly Fee: ₹${child.monthly_fee}</p>
       `;
 
-      const { data: att } = await sb.from("attendance").select("*").eq("student_id", child.id).order("date", { ascending: false }).limit(20);
+      const { data: att } = await sb
+        .from("attendance")
+        .select("*")
+        .eq("student_id", child.id)
+        .order("date", { ascending: false })
+        .limit(20);
+
       document.getElementById("parentAttendanceList").innerHTML = (att && att.length)
         ? att.map(a => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${a.date}</span><span class="font-semibold ${a.status === "Present" ? "text-emerald-400" : "text-rose-400"}">${a.status}</span></div>`).join("")
         : `<p class="text-slate-400">Abhi attendance record nahi hai.</p>`;
 
-      const { data: fees } = await sb.from("fees").select("*").eq("student_id", child.id).order("created_at", { ascending: false });
+      const { data: fees } = await sb
+        .from("fees")
+        .select("*")
+        .eq("student_id", child.id)
+        .order("created_at", { ascending: false });
+
       document.getElementById("parentFeeList").innerHTML = (fees && fees.length)
         ? fees.map(f => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${f.month_year} — ₹${f.amount}</span><span class="font-semibold ${f.status === "Paid" ? "text-emerald-400" : "text-rose-400"}">${f.status}</span></div>`).join("")
         : `<p class="text-slate-400">Abhi fee record nahi hai.</p>`;
