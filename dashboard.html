@@ -7,7 +7,6 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-12">
   <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
@@ -66,10 +65,33 @@
     </section>
   </main>
 
-  <script>
-    const SUPABASE_URL = "https://bvjhawcslyyhxcziihqzn.supabase.co";
-    const SUPABASE_ANON_KEY = "sb_publishable_wuQ1XvbiHhSKIorpTsNwJg_trYLKuup";
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      addDoc,
+      setDoc,
+      query,
+      where
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
 
     let currentUser = null;
     let currentProfile = null;
@@ -87,235 +109,206 @@
       el.classList.remove("hidden");
     }
 
-    async function init() {
-      const { data: { session }, error: sessErr } = await sb.auth.getSession();
-      if (sessErr || !session) {
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
         window.location.href = "index.html";
         return;
       }
-      currentUser = session.user;
+      currentUser = user;
 
-      const { data: profile, error: profErr } = await sb
-        .from("profiles")
-        .select("*")
-        .eq("id", currentUser.id)
-        .single();
-
-      if (profErr || !profile) {
+      const profSnap = await getDoc(doc(db, "profiles", user.uid));
+      if (!profSnap.exists()) {
         document.getElementById("headerSub").textContent = "Profile not found";
         showNotice("Aapka profile record database mein nahi mila. Kripya Logout karke dubara signup karein.");
         return;
       }
 
-      currentProfile = profile;
-      document.getElementById("headerTitle").textContent = profile.tuition_name || "Tuition Hub";
-      document.getElementById("headerSub").textContent = profile.role === "teacher"
-        ? `Teacher: ${profile.full_name} • Code: ${profile.tuition_code}`
-        : `Parent: ${profile.full_name}`;
+      currentProfile = profSnap.data();
+      document.getElementById("headerTitle").textContent = currentProfile.tuition_name || "Tuition Hub";
+      document.getElementById("headerSub").textContent = currentProfile.role === "teacher"
+        ? `Teacher: ${currentProfile.full_name} • Code: ${currentProfile.tuition_code}`
+        : `Parent: ${currentProfile.full_name}`;
 
-      if (profile.role === "teacher") {
+      if (currentProfile.role === "teacher") {
         document.getElementById("teacherView").classList.remove("hidden");
         await loadTeacherData();
       } else {
         document.getElementById("parentView").classList.remove("hidden");
         await loadParentData();
       }
-    }
+    });
 
-    async function addStudent(e) {
+    window.addStudent = async function (e) {
       e.preventDefault();
-      const student_name = document.getElementById("stuName").value.trim();
-      const batch_name = document.getElementById("stuBatch").value.trim();
-      const monthly_fee = Number(document.getElementById("stuFee").value);
-      const parent_phone = document.getElementById("stuPhone").value.trim();
-      const student_code = document.getElementById("stuCode").value.trim().toUpperCase();
+      try {
+        const student_name = document.getElementById("stuName").value.trim();
+        const batch_name = document.getElementById("stuBatch").value.trim();
+        const monthly_fee = Number(document.getElementById("stuFee").value);
+        const parent_phone = document.getElementById("stuPhone").value.trim();
+        const student_code = document.getElementById("stuCode").value.trim().toUpperCase();
+        const month_year = document.getElementById("feeMonth").value || defaultMonth;
 
-      const { data: stu, error } = await sb.from("students").insert({
-        teacher_id: currentUser.id,
-        student_name,
-        batch_name,
-        monthly_fee,
-        parent_phone,
-        student_code
-      }).select().single();
+        const stuRef = await addDoc(collection(db, "students"), {
+          teacher_id: currentUser.uid,
+          parent_id: null,
+          student_name,
+          batch_name,
+          monthly_fee,
+          parent_phone,
+          student_code,
+          created_at: new Date().toISOString()
+        });
 
-      if (error) {
-        alert("Student add error: " + error.message);
-        return;
+        await setDoc(doc(db, "fees", `${stuRef.id}_${month_year}`), {
+          teacher_id: currentUser.uid,
+          student_id: stuRef.id,
+          month_year,
+          amount: monthly_fee,
+          status: "Pending",
+          paid_date: null,
+          created_at: new Date().toISOString()
+        });
+
+        e.target.reset();
+        await loadTeacherData();
+      } catch (err) {
+        alert("Student add error: " + err.message);
       }
+    };
 
-      const month_year = document.getElementById("feeMonth").value || defaultMonth;
-      const { error: feeErr } = await sb.from("fees").insert({
-        teacher_id: currentUser.id,
-        student_id: stu.id,
-        month_year,
-        amount: monthly_fee,
-        status: "Pending"
-      });
+    window.loadTeacherData = async function () {
+      try {
+        const attDate = document.getElementById("attDate").value || todayStr;
+        const feeMonth = document.getElementById("feeMonth").value || defaultMonth;
 
-      if (feeErr) {
-        alert("Fee init error: " + feeErr.message);
-      }
+        const stuSnap = await getDocs(query(collection(db, "students"), where("teacher_id", "==", currentUser.uid)));
+        const students = stuSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
 
-      e.target.reset();
-      await loadTeacherData();
-    }
-
-    async function loadTeacherData() {
-      const attDate = document.getElementById("attDate").value || todayStr;
-      const feeMonth = document.getElementById("feeMonth").value || defaultMonth;
-
-      const { data: students, error: stuErr } = await sb
-        .from("students")
-        .select("*")
-        .eq("teacher_id", currentUser.id)
-        .order("created_at");
-
-      if (stuErr) {
-        showNotice("Students load error: " + stuErr.message);
-        return;
-      }
-
-      const { data: attRows } = await sb
-        .from("attendance")
-        .select("*")
-        .eq("teacher_id", currentUser.id)
-        .eq("date", attDate);
-
-      const { data: feeRows } = await sb
-        .from("fees")
-        .select("*")
-        .eq("teacher_id", currentUser.id)
-        .eq("month_year", feeMonth);
-
-      const attMap = Object.fromEntries((attRows || []).map(r => [r.student_id, r.status]));
-      const feeMap = Object.fromEntries((feeRows || []).map(r => [r.student_id, r]));
-
-      const container = document.getElementById("teacherStudentList");
-      container.innerHTML = "";
-
-      if (!students || students.length === 0) {
-        container.innerHTML = `<p class="text-sm text-slate-400">Abhi koi student add nahi hua hai. Upar form se add karein.</p>`;
-        return;
-      }
-
-      for (const s of students) {
-        const status = attMap[s.id] || "Unmarked";
-        const fee = feeMap[s.id] || { status: "Pending", amount: s.monthly_fee };
-        const isPaid = fee.status === "Paid";
-
-        const waText = encodeURIComponent(
-          `Namaste, ${s.student_name} (${s.batch_name}) ki ${feeMonth} ki tuition fee ₹${fee.amount} pending hai. Kripya jald jama kar dein. - ${currentProfile.tuition_name || currentProfile.full_name}`
+        const attSnap = await getDocs(
+          query(collection(db, "attendance"), where("teacher_id", "==", currentUser.uid), where("date", "==", attDate))
         );
-        const cleanPhone = (s.parent_phone || "").replace(/\D/g, "");
-        const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
+        const feeSnap = await getDocs(
+          query(collection(db, "fees"), where("teacher_id", "==", currentUser.uid), where("month_year", "==", feeMonth))
+        );
 
-        const card = document.createElement("div");
-        card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
-        card.innerHTML = `
-          <div>
-            <div class="font-semibold text-white">${s.student_name} <span class="text-xs text-slate-400">(${s.student_code})</span></div>
-            <div class="text-xs text-slate-400">${s.batch_name} • Fee: ₹${s.monthly_fee} • 📱 ${s.parent_phone}</div>
-            <div class="text-xs mt-1">
-              Attendance (${attDate}): <span class="font-semibold ${status === "Present" ? "text-emerald-400" : status === "Absent" ? "text-rose-400" : "text-amber-400"}">${status}</span> •
-              Fee (${feeMonth}): <span class="font-semibold ${isPaid ? "text-emerald-400" : "text-rose-400"}">${fee.status}</span>
+        const attMap = Object.fromEntries(attSnap.docs.map((d) => [d.data().student_id, d.data().status]));
+        const feeMap = Object.fromEntries(feeSnap.docs.map((d) => [d.data().student_id, d.data()]));
+
+        const container = document.getElementById("teacherStudentList");
+        container.innerHTML = "";
+
+        if (students.length === 0) {
+          container.innerHTML = `<p class="text-sm text-slate-400">Abhi koi student add nahi hua hai. Upar form se add karein.</p>`;
+          return;
+        }
+
+        for (const s of students) {
+          const status = attMap[s.id] || "Unmarked";
+          const fee = feeMap[s.id] || { status: "Pending", amount: s.monthly_fee };
+          const isPaid = fee.status === "Paid";
+
+          const waText = encodeURIComponent(
+            `Namaste, ${s.student_name} (${s.batch_name}) ki ${feeMonth} ki tuition fee ₹${fee.amount} pending hai. Kripya jald jama kar dein. - ${currentProfile.tuition_name || currentProfile.full_name}`
+          );
+          const cleanPhone = (s.parent_phone || "").replace(/\D/g, "");
+          const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
+
+          const card = document.createElement("div");
+          card.className = "bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+          card.innerHTML = `
+            <div>
+              <div class="font-semibold text-white">${s.student_name} <span class="text-xs text-slate-400">(${s.student_code})</span></div>
+              <div class="text-xs text-slate-400">${s.batch_name} • Fee: ₹${s.monthly_fee} • 📱 ${s.parent_phone}</div>
+              <div class="text-xs mt-1">
+                Attendance (${attDate}): <span class="font-semibold ${status === "Present" ? "text-emerald-400" : status === "Absent" ? "text-rose-400" : "text-amber-400"}">${status}</span> •
+                Fee (${feeMonth}): <span class="font-semibold ${isPaid ? "text-emerald-400" : "text-rose-400"}">${fee.status}</span>
+              </div>
             </div>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <button onclick="markAtt('${s.id}', 'Present')" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-700 text-xs font-semibold">Present</button>
-            <button onclick="markAtt('${s.id}', 'Absent')" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700 text-xs font-semibold">Absent</button>
-            <button onclick="toggleFee('${s.id}', ${s.monthly_fee}, '${isPaid ? "Pending" : "Paid"}')" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-700 text-xs font-semibold">${isPaid ? "Mark Pending" : "Mark Paid"}</button>
-            ${!isPaid && waPhone ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
-          </div>
-        `;
-        container.appendChild(card);
+            <div class="flex flex-wrap gap-2">
+              <button onclick="markAtt('${s.id}', 'Present')" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-700 text-xs font-semibold">Present</button>
+              <button onclick="markAtt('${s.id}', 'Absent')" class="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700 text-xs font-semibold">Absent</button>
+              <button onclick="toggleFee('${s.id}', ${s.monthly_fee}, '${isPaid ? "Pending" : "Paid"}')" class="px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-700 text-xs font-semibold">${isPaid ? "Mark Pending" : "Mark Paid"}</button>
+              ${!isPaid && waPhone ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
+            </div>
+          `;
+          container.appendChild(card);
+        }
+      } catch (err) {
+        showNotice("Teacher data load error: " + err.message);
       }
-    }
+    };
 
-    async function markAtt(studentId, status) {
-      const date = document.getElementById("attDate").value || todayStr;
-      const { error } = await sb.from("attendance").upsert({
-        teacher_id: currentUser.id,
-        student_id: studentId,
-        date,
-        status
-      }, { onConflict: "student_id,date" });
-
-      if (error) {
-        alert("Attendance error: " + error.message);
-        return;
+    window.markAtt = async function (studentId, status) {
+      try {
+        const date = document.getElementById("attDate").value || todayStr;
+        await setDoc(doc(db, "attendance", `${studentId}_${date}`), {
+          teacher_id: currentUser.uid,
+          student_id: studentId,
+          date,
+          status
+        });
+        await loadTeacherData();
+      } catch (err) {
+        alert("Attendance error: " + err.message);
       }
-      await loadTeacherData();
-    }
+    };
 
-    async function toggleFee(studentId, amount, newStatus) {
-      const month_year = document.getElementById("feeMonth").value || defaultMonth;
-      const { error } = await sb.from("fees").upsert({
-        teacher_id: currentUser.id,
-        student_id: studentId,
-        month_year,
-        amount,
-        status: newStatus,
-        paid_date: newStatus === "Paid" ? todayStr : null
-      }, { onConflict: "student_id,month_year" });
-
-      if (error) {
-        alert("Fee update error: " + error.message);
-        return;
+    window.toggleFee = async function (studentId, amount, newStatus) {
+      try {
+        const month_year = document.getElementById("feeMonth").value || defaultMonth;
+        await setDoc(doc(db, "fees", `${studentId}_${month_year}`), {
+          teacher_id: currentUser.uid,
+          student_id: studentId,
+          month_year,
+          amount,
+          status: newStatus,
+          paid_date: newStatus === "Paid" ? todayStr : null,
+          created_at: new Date().toISOString()
+        }, { merge: true });
+        await loadTeacherData();
+      } catch (err) {
+        alert("Fee update error: " + err.message);
       }
-      await loadTeacherData();
-    }
+    };
 
     async function loadParentData() {
-      const { data: students, error: stuErr } = await sb
-        .from("students")
-        .select("*")
-        .eq("parent_id", currentUser.id);
+      try {
+        const stuSnap = await getDocs(query(collection(db, "students"), where("parent_id", "==", currentUser.uid)));
+        const students = stuSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-      if (stuErr) {
-        showNotice("Student link error: " + stuErr.message);
-        return;
+        if (students.length === 0) {
+          document.getElementById("parentChildCard").innerHTML = `<p class="text-sm text-amber-400">Aapki ID abhi kisi student se link nahi hui hai. Teacher se Tuition Code aur Student Code verify karein.</p>`;
+          return;
+        }
+
+        const child = students[0];
+        document.getElementById("parentChildCard").innerHTML = `
+          <h2 class="text-lg font-bold text-white">${child.student_name}</h2>
+          <p class="text-xs text-slate-400">Batch: ${child.batch_name} • Student Code: ${child.student_code} • Monthly Fee: ₹${child.monthly_fee}</p>
+        `;
+
+        const attSnap = await getDocs(query(collection(db, "attendance"), where("student_id", "==", child.id)));
+        const att = attSnap.docs.map((d) => d.data()).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 20);
+        document.getElementById("parentAttendanceList").innerHTML = att.length
+          ? att.map((a) => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${a.date}</span><span class="font-semibold ${a.status === "Present" ? "text-emerald-400" : "text-rose-400"}">${a.status}</span></div>`).join("")
+          : `<p class="text-slate-400">Abhi attendance record nahi hai.</p>`;
+
+        const feeSnap = await getDocs(query(collection(db, "fees"), where("student_id", "==", child.id)));
+        const fees = feeSnap.docs.map((d) => d.data()).sort((a, b) => (b.month_year || "").localeCompare(a.month_year || ""));
+        document.getElementById("parentFeeList").innerHTML = fees.length
+          ? fees.map((f) => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${f.month_year} — ₹${f.amount}</span><span class="font-semibold ${f.status === "Paid" ? "text-emerald-400" : "text-rose-400"}">${f.status}</span></div>`).join("")
+          : `<p class="text-slate-400">Abhi fee record nahi hai.</p>`;
+      } catch (err) {
+        showNotice("Parent data load error: " + err.message);
       }
-
-      if (!students || students.length === 0) {
-        document.getElementById("parentChildCard").innerHTML = `<p class="text-sm text-amber-400">Aapki ID abhi kisi student se link nahi hui hai. Teacher se Tuition Code aur Student Code verify karein.</p>`;
-        return;
-      }
-
-      const child = students[0];
-      document.getElementById("parentChildCard").innerHTML = `
-        <h2 class="text-lg font-bold text-white">${child.student_name}</h2>
-        <p class="text-xs text-slate-400">Batch: ${child.batch_name} • Student Code: ${child.student_code} • Monthly Fee: ₹${child.monthly_fee}</p>
-      `;
-
-      const { data: att } = await sb
-        .from("attendance")
-        .select("*")
-        .eq("student_id", child.id)
-        .order("date", { ascending: false })
-        .limit(20);
-
-      document.getElementById("parentAttendanceList").innerHTML = (att && att.length)
-        ? att.map(a => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${a.date}</span><span class="font-semibold ${a.status === "Present" ? "text-emerald-400" : "text-rose-400"}">${a.status}</span></div>`).join("")
-        : `<p class="text-slate-400">Abhi attendance record nahi hai.</p>`;
-
-      const { data: fees } = await sb
-        .from("fees")
-        .select("*")
-        .eq("student_id", child.id)
-        .order("created_at", { ascending: false });
-
-      document.getElementById("parentFeeList").innerHTML = (fees && fees.length)
-        ? fees.map(f => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${f.month_year} — ₹${f.amount}</span><span class="font-semibold ${f.status === "Paid" ? "text-emerald-400" : "text-rose-400"}">${f.status}</span></div>`).join("")
-        : `<p class="text-slate-400">Abhi fee record nahi hai.</p>`;
     }
 
-    async function logout() {
-      await sb.auth.signOut();
+    window.logout = async function () {
+      await signOut(auth);
       window.location.href = "index.html";
-    }
-
-    init();
+    };
   </script>
 </body>
 </html>
