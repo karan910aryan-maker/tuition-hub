@@ -1,1 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tuition Hub — Login & Register</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+    <div class="text-center mb-6">
+      <h1 class="text-2xl font-bold text-white">Tuition Hub</h1>
+      <p class="text-sm text-slate-400 mt-1">Attendance, Fees & Parent Portal</p>
+    </div>
 
+    <div class="grid grid-cols-2 gap-2 bg-slate-800 p-1 rounded-xl mb-5">
+      <button id="tabLogin" onclick="setMode('login')" class="py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950">Login</button>
+      <button id="tabSignup" onclick="setMode('signup')" class="py-2 rounded-lg text-sm font-semibold text-slate-300">Create ID</button>
+    </div>
+
+    <div id="msgBox" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+
+    <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Email</label>
+        <input id="loginEmail" type="email" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500" placeholder="you@example.com" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Password</label>
+        <input id="loginPassword" type="password" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500" placeholder="••••••••" />
+      </div>
+      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Login</button>
+    </form>
+
+    <form id="signupForm" onsubmit="handleSignup(event)" class="space-y-4 hidden">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">I am a</label>
+        <select id="roleSelect" onchange="toggleRoleFields()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white">
+          <option value="teacher">Teacher (New Tuition Setup)</option>
+          <option value="parent">Parent (Link with Tuition)</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Full Name</label>
+        <input id="fullName" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="Your full name" />
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Phone Number</label>
+        <input id="phone" type="tel" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="9876543210" />
+      </div>
+
+      <div id="teacherFields" class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Tuition / Coaching Name</label>
+          <input id="tuitionName" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="Bright Minds Tuition" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Custom Tuition Code (Parents will use this)</label>
+          <input id="tuitionCode" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase" placeholder="E.G. PRIYA-101" />
+        </div>
+      </div>
+
+      <div id="parentFields" class="space-y-3 hidden">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Teacher's Tuition Code</label>
+          <input id="linkTuitionCode" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase" placeholder="E.G. PRIYA-101" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Student Code (Given by Teacher)</label>
+          <input id="linkStudentCode" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase" placeholder="E.G. STU-101" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Email</label>
+        <input id="signupEmail" type="email" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="you@example.com" />
+      </div>
+
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Password (min 6 chars)</label>
+        <input id="signupPassword" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="••••••••" />
+      </div>
+
+      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Create Account</button>
+    </form>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://bvjhawcslyyhxcziihqzn.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_wuQ1XvbiHhSKIorpTsNwJg_trYLKuup";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function showMsg(text, isError = false) {
+      const box = document.getElementById("msgBox");
+      box.textContent = text;
+      box.className = `mb-4 p-3 rounded-lg text-sm ${isError ? "bg-red-950 text-red-300 border border-red-800" : "bg-emerald-950 text-emerald-300 border border-emerald-800"}`;
+      box.classList.remove("hidden");
+    }
+
+    function setMode(mode) {
+      const isLogin = mode === "login";
+      document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
+      document.getElementById("signupForm").classList.toggle("hidden", isLogin);
+      document.getElementById("tabLogin").className = isLogin ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950" : "py-2 rounded-lg text-sm font-semibold text-slate-300";
+      document.getElementById("tabSignup").className = !isLogin ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950" : "py-2 rounded-lg text-sm font-semibold text-slate-300";
+    }
+
+    function toggleRoleFields() {
+      const role = document.getElementById("roleSelect").value;
+      document.getElementById("teacherFields").classList.toggle("hidden", role !== "teacher");
+      document.getElementById("parentFields").classList.toggle("hidden", role !== "parent");
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return showMsg(error.message, true);
+      window.location.href = "dashboard.html";
+    }
+
+    async function handleSignup(e) {
+      e.preventDefault();
+      const role = document.getElementById("roleSelect").value;
+      const full_name = document.getElementById("fullName").value.trim();
+      const phone = document.getElementById("phone").value.trim();
+      const email = document.getElementById("signupEmail").value.trim();
+      const password = document.getElementById("signupPassword").value;
+
+      let tuition_name = null;
+      let tuition_code = null;
+      let linkTuitionCode = null;
+      let linkStudentCode = null;
+
+      if (role === "teacher") {
+        tuition_name = document.getElementById("tuitionName").value.trim() || "My Tuition";
+        tuition_code = (document.getElementById("tuitionCode").value.trim() || full_name.split(" ")[0] + "-" + Math.floor(100 + Math.random() * 900)).toUpperCase();
+      } else {
+        linkTuitionCode = document.getElementById("linkTuitionCode").value.trim().toUpperCase();
+        linkStudentCode = document.getElementById("linkStudentCode").value.trim().toUpperCase();
+        if (!linkTuitionCode || !linkStudentCode) {
+          return showMsg("Parent ko Tuition Code aur Student Code dono daalna zaroori hai.", true);
+        }
+      }
+
+      const { data: authData, error: authError } = await sb.auth.signUp({ email, password });
+      if (authError) return showMsg(authError.message, true);
+
+      const userId = authData.user.id;
+      const { error: profError } = await sb.from("profiles").insert({
+        id: userId,
+        full_name,
+        role,
+        tuition_name,
+        tuition_code,
+        phone
+      });
+
+      if (profError) return showMsg("Profile error: " + profError.message, true);
+
+      if (role === "parent") {
+        const { data: teacherProf } = await sb.from("profiles").select("id").eq("tuition_code", linkTuitionCode).single();
+        if (!teacherProf) {
+          return showMsg("Invalid Tuition Code! Teacher se sahi code confirm karein.", true);
+        }
+        const { data: studentRow, error: stuErr } = await sb
+          .from("students")
+          .update({ parent_id: userId })
+          .eq("teacher_id", teacherProf.id)
+          .eq("student_code", linkStudentCode)
+          .select()
+          .single();
+
+        if (stuErr || !studentRow) {
+          return showMsg("Student Code match nahi hua! Teacher se Student Code check karein.", true);
+        }
+      }
+
+      showMsg("Account ban gaya! Dashboard khul raha hai...");
+      setTimeout(() => (window.location.href = "dashboard.html"), 900);
+    }
+
+    sb.auth.getSession().then(({ data }) => {
+      if (data.session) window.location.href = "dashboard.html";
+    });
+  </script>
+</body>
+</html>
