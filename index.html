@@ -7,7 +7,6 @@
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0f172a" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
   <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
@@ -90,33 +89,68 @@
     </form>
   </div>
 
-  <script>
-const SUPABASE_URL = "https://bvjhawcslyyhxcziihqzn.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_wuQ1XvbiHhSKIorpTsNwJg_trYLKuup";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDocs,
+      updateDoc,
+      query,
+      where,
+      limit
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
 
     function showMsg(text, isError = false) {
       const box = document.getElementById("msgBox");
       box.textContent = text;
-      box.className = `mb-4 p-3 rounded-lg text-sm ${isError ? "bg-red-950 text-red-300 border border-red-800" : "bg-emerald-950 text-emerald-300 border border-emerald-800"}`;
+      box.className = `mb-4 p-3 rounded-lg text-sm ${
+        isError
+          ? "bg-red-950 text-red-300 border border-red-800"
+          : "bg-emerald-950 text-emerald-300 border border-emerald-800"
+      }`;
       box.classList.remove("hidden");
     }
 
-    function setMode(mode) {
+    window.setMode = function (mode) {
       const isLogin = mode === "login";
       document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
       document.getElementById("signupForm").classList.toggle("hidden", isLogin);
-      document.getElementById("tabLogin").className = isLogin ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950" : "py-2 rounded-lg text-sm font-semibold text-slate-300";
-      document.getElementById("tabSignup").className = !isLogin ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950" : "py-2 rounded-lg text-sm font-semibold text-slate-300";
-    }
+      document.getElementById("tabLogin").className = isLogin
+        ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950"
+        : "py-2 rounded-lg text-sm font-semibold text-slate-300";
+      document.getElementById("tabSignup").className = !isLogin
+        ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950"
+        : "py-2 rounded-lg text-sm font-semibold text-slate-300";
+    };
 
-    function toggleRoleFields() {
+    window.toggleRoleFields = function () {
       const role = document.getElementById("roleSelect").value;
       document.getElementById("teacherFields").classList.toggle("hidden", role !== "teacher");
       document.getElementById("parentFields").classList.toggle("hidden", role !== "parent");
-    }
+    };
 
-    async function handleLogin(e) {
+    window.handleLogin = async function (e) {
       e.preventDefault();
       const btn = document.getElementById("loginBtn");
       btn.disabled = true;
@@ -124,17 +158,16 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       try {
         const email = document.getElementById("loginEmail").value.trim();
         const password = document.getElementById("loginPassword").value;
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        await signInWithEmailAndPassword(auth, email, password);
         window.location.href = "dashboard.html";
       } catch (err) {
         showMsg(err.message || "Login failed", true);
         btn.disabled = false;
         btn.textContent = "Login";
       }
-    }
+    };
 
-    async function handleSignup(e) {
+    window.handleSignup = async function (e) {
       e.preventDefault();
       const btn = document.getElementById("signupBtn");
       btn.disabled = true;
@@ -155,7 +188,17 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         if (role === "teacher") {
           tuition_name = document.getElementById("tuitionName").value.trim() || "My Tuition";
           const baseName = (full_name.split(" ")[0] || "TUITION").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-          tuition_code = (document.getElementById("tuitionCode").value.trim() || `${baseName}-${Math.floor(100 + Math.random() * 900)}`).toUpperCase();
+          tuition_code = (
+            document.getElementById("tuitionCode").value.trim() ||
+            `${baseName}-${Math.floor(100 + Math.random() * 900)}`
+          ).toUpperCase();
+
+          const codeSnap = await getDocs(
+            query(collection(db, "profiles"), where("tuition_code", "==", tuition_code), limit(1))
+          );
+          if (!codeSnap.empty) {
+            throw new Error("Yeh Tuition Code pehle se use ho raha hai. Koi aur code daalein.");
+          }
         } else {
           linkTuitionCode = document.getElementById("linkTuitionCode").value.trim().toUpperCase();
           linkStudentCode = document.getElementById("linkStudentCode").value.trim().toUpperCase();
@@ -164,44 +207,43 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
           }
         }
 
-        const { data: authData, error: authError } = await sb.auth.signUp({ email, password });
-        if (authError) throw authError;
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        const userId = cred.user.uid;
 
-        const userId = authData?.user?.id;
-        if (!userId) {
-          throw new Error("Account create hua hai, par session nahi mila. Supabase Auth mein Confirm email OFF karke try karein.");
-        }
-
-        const { error: profError } = await sb.from("profiles").insert({
+        await setDoc(doc(db, "profiles", userId), {
           id: userId,
           full_name,
           role,
           tuition_name,
           tuition_code,
-          phone
+          phone,
+          created_at: new Date().toISOString()
         });
-        if (profError) throw new Error("Profile error: " + profError.message);
 
         if (role === "parent") {
-          const { data: teacherProf, error: tErr } = await sb
-            .from("profiles")
-            .select("id")
-            .eq("tuition_code", linkTuitionCode)
-            .single();
-          if (tErr || !teacherProf) {
+          const teacherSnap = await getDocs(
+            query(collection(db, "profiles"), where("tuition_code", "==", linkTuitionCode), limit(1))
+          );
+          if (teacherSnap.empty) {
             throw new Error("Invalid Tuition Code! Teacher se sahi code confirm karein.");
           }
+          const teacherId = teacherSnap.docs[0].id;
 
-          const { data: studentRow, error: stuErr } = await sb
-            .from("students")
-            .update({ parent_id: userId })
-            .eq("teacher_id", teacherProf.id)
-            .eq("student_code", linkStudentCode)
-            .select()
-            .single();
-          if (stuErr || !studentRow) {
+          const stuSnap = await getDocs(
+            query(
+              collection(db, "students"),
+              where("teacher_id", "==", teacherId),
+              where("student_code", "==", linkStudentCode),
+              limit(1)
+            )
+          );
+          if (stuSnap.empty) {
             throw new Error("Student Code match nahi hua! Teacher se Student Code check karein.");
           }
+
+          await updateDoc(doc(db, "students", stuSnap.docs[0].id), {
+            parent_id: userId
+          });
         }
 
         const codeMsg = role === "teacher" ? ` Tuition Code: ${tuition_code}` : "";
@@ -212,10 +254,12 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         btn.disabled = false;
         btn.textContent = "Create Account";
       }
-    }
+    };
 
-    sb.auth.getSession().then(({ data }) => {
-      if (data.session) window.location.href = "dashboard.html";
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        window.location.href = "dashboard.html";
+      }
     });
   </script>
 </body>
