@@ -17,8 +17,8 @@
     </div>
 
     <div class="grid grid-cols-2 gap-2 bg-slate-800 p-1 rounded-xl mb-5">
-      <button id="tabLogin" onclick="setMode('login')" class="py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950">Login</button>
-      <button id="tabSignup" onclick="setMode('signup')" class="py-2 rounded-lg text-sm font-semibold text-slate-300">Create ID</button>
+      <button id="tabLogin" type="button" onclick="setMode('login')" class="py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950">Login</button>
+      <button id="tabSignup" type="button" onclick="setMode('signup')" class="py-2 rounded-lg text-sm font-semibold text-slate-300">Create ID</button>
     </div>
 
     <div id="msgBox" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
@@ -32,7 +32,7 @@
         <label class="block text-xs text-slate-400 mb-1">Password</label>
         <input id="loginPassword" type="password" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500" placeholder="••••••••" />
       </div>
-      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Login</button>
+      <button id="loginBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Login</button>
     </form>
 
     <form id="signupForm" onsubmit="handleSignup(event)" class="space-y-4 hidden">
@@ -86,7 +86,7 @@
         <input id="signupPassword" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="••••••••" />
       </div>
 
-      <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Create Account</button>
+      <button id="signupBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Create Account</button>
     </form>
   </div>
 
@@ -118,72 +118,100 @@
 
     async function handleLogin(e) {
       e.preventDefault();
-      const email = document.getElementById("loginEmail").value.trim();
-      const password = document.getElementById("loginPassword").value;
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) return showMsg(error.message, true);
-      window.location.href = "dashboard.html";
+      const btn = document.getElementById("loginBtn");
+      btn.disabled = true;
+      btn.textContent = "Logging in...";
+      try {
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        showMsg(err.message || "Login failed", true);
+        btn.disabled = false;
+        btn.textContent = "Login";
+      }
     }
 
     async function handleSignup(e) {
       e.preventDefault();
-      const role = document.getElementById("roleSelect").value;
-      const full_name = document.getElementById("fullName").value.trim();
-      const phone = document.getElementById("phone").value.trim();
-      const email = document.getElementById("signupEmail").value.trim();
-      const password = document.getElementById("signupPassword").value;
+      const btn = document.getElementById("signupBtn");
+      btn.disabled = true;
+      btn.textContent = "Creating Account...";
 
-      let tuition_name = null;
-      let tuition_code = null;
-      let linkTuitionCode = null;
-      let linkStudentCode = null;
+      try {
+        const role = document.getElementById("roleSelect").value;
+        const full_name = document.getElementById("fullName").value.trim();
+        const phone = document.getElementById("phone").value.trim();
+        const email = document.getElementById("signupEmail").value.trim();
+        const password = document.getElementById("signupPassword").value;
 
-      if (role === "teacher") {
-        tuition_name = document.getElementById("tuitionName").value.trim() || "My Tuition";
-        tuition_code = (document.getElementById("tuitionCode").value.trim() || full_name.split(" ")[0] + "-" + Math.floor(100 + Math.random() * 900)).toUpperCase();
-      } else {
-        linkTuitionCode = document.getElementById("linkTuitionCode").value.trim().toUpperCase();
-        linkStudentCode = document.getElementById("linkStudentCode").value.trim().toUpperCase();
-        if (!linkTuitionCode || !linkStudentCode) {
-          return showMsg("Parent ko Tuition Code aur Student Code dono daalna zaroori hai.", true);
+        let tuition_name = null;
+        let tuition_code = null;
+        let linkTuitionCode = null;
+        let linkStudentCode = null;
+
+        if (role === "teacher") {
+          tuition_name = document.getElementById("tuitionName").value.trim() || "My Tuition";
+          const baseName = (full_name.split(" ")[0] || "TUITION").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+          tuition_code = (document.getElementById("tuitionCode").value.trim() || `${baseName}-${Math.floor(100 + Math.random() * 900)}`).toUpperCase();
+        } else {
+          linkTuitionCode = document.getElementById("linkTuitionCode").value.trim().toUpperCase();
+          linkStudentCode = document.getElementById("linkStudentCode").value.trim().toUpperCase();
+          if (!linkTuitionCode || !linkStudentCode) {
+            throw new Error("Parent ko Tuition Code aur Student Code dono daalna zaroori hai.");
+          }
         }
+
+        const { data: authData, error: authError } = await sb.auth.signUp({ email, password });
+        if (authError) throw authError;
+
+        const userId = authData?.user?.id;
+        if (!userId) {
+          throw new Error("Account create hua hai, par session nahi mila. Supabase Auth mein Confirm email OFF karke try karein.");
+        }
+
+        const { error: profError } = await sb.from("profiles").insert({
+          id: userId,
+          full_name,
+          role,
+          tuition_name,
+          tuition_code,
+          phone
+        });
+        if (profError) throw new Error("Profile error: " + profError.message);
+
+        if (role === "parent") {
+          const { data: teacherProf, error: tErr } = await sb
+            .from("profiles")
+            .select("id")
+            .eq("tuition_code", linkTuitionCode)
+            .single();
+          if (tErr || !teacherProf) {
+            throw new Error("Invalid Tuition Code! Teacher se sahi code confirm karein.");
+          }
+
+          const { data: studentRow, error: stuErr } = await sb
+            .from("students")
+            .update({ parent_id: userId })
+            .eq("teacher_id", teacherProf.id)
+            .eq("student_code", linkStudentCode)
+            .select()
+            .single();
+          if (stuErr || !studentRow) {
+            throw new Error("Student Code match nahi hua! Teacher se Student Code check karein.");
+          }
+        }
+
+        const codeMsg = role === "teacher" ? ` Tuition Code: ${tuition_code}` : "";
+        showMsg(`Account ban gaya!${codeMsg} Dashboard khul raha hai...`);
+        setTimeout(() => (window.location.href = "dashboard.html"), 1100);
+      } catch (err) {
+        showMsg(err.message || "Signup failed", true);
+        btn.disabled = false;
+        btn.textContent = "Create Account";
       }
-
-      const { data: authData, error: authError } = await sb.auth.signUp({ email, password });
-      if (authError) return showMsg(authError.message, true);
-
-      const userId = authData.user.id;
-      const { error: profError } = await sb.from("profiles").insert({
-        id: userId,
-        full_name,
-        role,
-        tuition_name,
-        tuition_code,
-        phone
-      });
-
-      if (profError) return showMsg("Profile error: " + profError.message, true);
-
-      if (role === "parent") {
-        const { data: teacherProf } = await sb.from("profiles").select("id").eq("tuition_code", linkTuitionCode).single();
-        if (!teacherProf) {
-          return showMsg("Invalid Tuition Code! Teacher se sahi code confirm karein.", true);
-        }
-        const { data: studentRow, error: stuErr } = await sb
-          .from("students")
-          .update({ parent_id: userId })
-          .eq("teacher_id", teacherProf.id)
-          .eq("student_code", linkStudentCode)
-          .select()
-          .single();
-
-        if (stuErr || !studentRow) {
-          return showMsg("Student Code match nahi hua! Teacher se Student Code check karein.", true);
-        }
-      }
-
-      showMsg("Account ban gaya! Dashboard khul raha hai...");
-      setTimeout(() => (window.location.href = "dashboard.html"), 900);
     }
 
     sb.auth.getSession().then(({ data }) => {
