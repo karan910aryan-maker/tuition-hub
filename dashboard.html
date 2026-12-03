@@ -3,320 +3,260 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tuition Hub — Dashboard</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0f172a" />
+  <title>Tuition Hub — Teacher</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    body { background: #020617; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; margin: 0; }
-    .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 16px; padding: 16px; }
-    .inp { width: 100%; padding: 8px 12px; border-radius: 12px; background: #1e293b; border: 1px solid #334155; color: #fff; font-size: 14px; box-sizing: border-box; }
-    .btn-primary { padding: 8px 14px; border-radius: 12px; background: #10b981; color: #020617; font-weight: 600; font-size: 14px; border: 0; cursor: pointer; }
-    .btn-sm { padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
-  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen pb-12">
-  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
-    <div>
-      <h1 id="headerTitle" class="font-bold text-lg text-white">Tuition Hub</h1>
-      <p id="headerSub" class="text-xs text-emerald-400">Loading...</p>
-    </div>
-    <button type="button" onclick="logout()" class="btn-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700">Logout</button>
-  </header>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div class="max-w-3xl mx-auto px-4 py-6 space-y-6">
 
-  <main class="max-w-3xl mx-auto p-4 space-y-6">
-    <div id="dashNotice" class="hidden p-3 rounded-xl text-sm bg-rose-950 text-rose-200 border border-rose-800"></div>
+    <!-- Top Header -->
+    <header class="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div>
+        <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
+          TEACHER
+        </span>
+        <h1 class="text-xl font-bold mt-1">Tuition Hub</h1>
+        <p id="teacherLabel" class="text-xs text-slate-400"></p>
+      </div>
+      <button
+        id="logoutBtn"
+        type="button"
+        class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium">
+        Logout
+      </button>
+    </header>
 
-    <section id="teacherView" class="hidden space-y-6">
-      <div class="card bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <h2 class="font-semibold text-base mb-3">Add New Student</h2>
-        <form onsubmit="addStudent(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input id="stuName" type="text" required placeholder="Student Name" class="inp px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-          <input id="stuBatch" type="text" required placeholder="Batch (e.g. Class 10 Morning)" class="inp px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-          <input id="stuFee" type="number" min="0" required placeholder="Monthly Fee (₹)" class="inp px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-          <input id="stuPhone" type="tel" required placeholder="Parent WhatsApp (10 digits)" class="inp px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-          <input id="stuCode" type="text" required placeholder="Student Code (e.g. STU-101)" class="inp px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-sm uppercase" />
-          <button type="submit" class="btn-primary py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm">+ Add Student</button>
-        </form>
+    <!-- 2 Primary Teacher Options -->
+    <nav class="grid grid-cols-2 gap-3" aria-label="Teacher Sections">
+      <button
+        id="tabAddStudent"
+        type="button"
+        onclick="switchSection('add')"
+        class="p-4 rounded-xl border border-emerald-500 bg-emerald-500/15 text-left transition">
+        <div class="text-base font-semibold text-emerald-300">Add New Student</div>
+        <div class="text-xs text-slate-300 mt-0.5">Naya student form kholo</div>
+      </button>
+
+      <button
+        id="tabStudentList"
+        type="button"
+        onclick="switchSection('list')"
+        class="p-4 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-left transition">
+        <div class="text-base font-semibold text-slate-100">Student List</div>
+        <div class="text-xs text-slate-400 mt-0.5">Saare students dekho aur manage karo</div>
+      </button>
+    </nav>
+
+    <!-- Status / Alert Box -->
+    <div id="statusBox" class="hidden px-4 py-3 rounded-xl text-sm"></div>
+
+    <!-- Section 1: Add New Student -->
+    <section id="sectionAdd" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <h2 class="text-lg font-semibold">Add New Student</h2>
+      <form id="addStudentForm" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Student Name</label>
+          <input id="stuName" type="text" required placeholder="e.g. Rohan Kumar"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Batch</label>
+          <input id="stuBatch" type="text" required placeholder="e.g. Class 10 Morning"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Monthly Fee (₹)</label>
+          <input id="stuFee" type="number" required min="0" placeholder="e.g. 800"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Parent WhatsApp (with country code)</label>
+          <input id="stuWhatsapp" type="text" required placeholder="e.g. 919876543210"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div class="sm:col-span-2 flex justify-end gap-2 pt-1">
+          <button type="submit"
+            class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">
+            Save Student
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Section 2: Student List -->
+    <section id="sectionList" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Student List</h2>
+        <div class="flex items-center gap-2">
+          <input id="searchStudent" type="text" placeholder="Search name or batch..."
+            oninput="renderStudents()"
+            class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+          <button type="button" onclick="loadStudents()"
+            class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm">
+            Refresh
+          </button>
+        </div>
       </div>
 
-      <div class="card bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Attendance Date</label>
-          <input id="attDate" type="date" onchange="loadTeacherData()" class="inp px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Fee Month</label>
-          <input id="feeMonth" type="month" onchange="loadTeacherData()" class="inp px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm" />
-        </div>
-      </div>
-
-      <div class="space-y-3">
-        <h2 class="font-semibold text-base">Students (Attendance & Monthly Fee)</h2>
-        <div id="teacherStudentList" class="space-y-3"></div>
+      <div id="studentsContainer" class="space-y-3">
+        <p class="text-sm text-slate-400">Loading students...</p>
       </div>
     </section>
 
-    <section id="parentView" class="hidden space-y-6">
-      <div id="parentChildCard" class="card bg-slate-900 border border-slate-800 rounded-2xl p-4"></div>
-
-      <div class="card bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <h2 class="font-semibold text-base mb-3">Recent Attendance</h2>
-        <div id="parentAttendanceList" class="space-y-2 text-sm"></div>
-      </div>
-
-      <div class="card bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <h2 class="font-semibold text-base mb-3">Fee Records</h2>
-        <div id="parentFeeList" class="space-y-2 text-sm"></div>
-      </div>
-    </section>
-  </main>
+  </div>
 
   <script>
-    const API_BASE = "https://tuition-api.karan910aryan.workers.dev";
+    // Apne Cloudflare Worker URL ke hisaab se adjust karein
+    const API_BASE = "https://tuition-api.karan910aryan-maker.workers.dev";
+    const sessionRaw = localStorage.getItem("tuition_user");
+    const session = sessionRaw ? JSON.parse(sessionRaw) : null;
 
-    let currentProfile = null;
-    const now = new Date();
-    const todayStr = now.toISOString().split("T")[0];
-    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-
-    document.getElementById("attDate").value = todayStr;
-    document.getElementById("feeMonth").value = defaultMonth;
-
-    function showNotice(msg) {
-      const el = document.getElementById("dashNotice");
-      el.textContent = msg;
-      el.classList.remove("hidden");
+    if (!session) {
+      window.location.href = "./index.html";
+    } else {
+      document.getElementById("teacherLabel").textContent =
+        session.email || session.name || "Teacher Account";
     }
 
-    async function init() {
-      try {
-        const raw = localStorage.getItem("tuition_user");
-        if (!raw) {
-          window.location.replace("index.html");
-          return;
-        }
-        currentProfile = JSON.parse(raw);
-        if (!currentProfile || !currentProfile.id) {
-          localStorage.removeItem("tuition_user");
-          window.location.replace("index.html");
-          return;
-        }
+    let studentsCache = [];
 
-        document.getElementById("headerTitle").textContent = currentProfile.tuition_name || "Tuition Hub";
-        document.getElementById("headerSub").textContent = currentProfile.role === "teacher"
-          ? `Teacher: ${currentProfile.full_name || ""} • Code: ${currentProfile.tuition_code || ""}`
-          : `Parent: ${currentProfile.full_name || ""}`;
+    function showStatus(msg, isError = false) {
+      const box = document.getElementById("statusBox");
+      box.textContent = msg;
+      box.className = `px-4 py-3 rounded-xl text-sm ${
+        isError
+          ? "bg-red-500/15 border border-red-500/40 text-red-300"
+          : "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
+      }`;
+      box.classList.remove("hidden");
+    }
 
-        if (currentProfile.role === "teacher") {
-          document.getElementById("teacherView").classList.remove("hidden");
-          await loadTeacherData();
-        } else {
-          document.getElementById("parentView").classList.remove("hidden");
-          await loadParentData();
-        }
-      } catch (err) {
-        document.getElementById("headerSub").textContent = "Error";
-        showNotice("Dashboard load error: " + (err.message || err));
+    function switchSection(mode) {
+      const isAdd = mode === "add";
+      document.getElementById("sectionAdd").classList.toggle("hidden", !isAdd);
+      document.getElementById("sectionList").classList.toggle("hidden", isAdd);
+
+      const btnAdd = document.getElementById("tabAddStudent");
+      const btnList = document.getElementById("tabStudentList");
+
+      btnAdd.className = isAdd
+        ? "p-4 rounded-xl border border-emerald-500 bg-emerald-500/15 text-left transition"
+        : "p-4 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-left transition";
+
+      btnList.className = !isAdd
+        ? "p-4 rounded-xl border border-emerald-500 bg-emerald-500/15 text-left transition"
+        : "p-4 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 text-left transition";
+
+      if (!isAdd) {
+        loadStudents();
       }
     }
 
-    async function addStudent(e) {
-      e.preventDefault();
+    async function loadStudents() {
+      const container = document.getElementById("studentsContainer");
+      container.innerHTML = `<p class="text-sm text-slate-400">Loading students...</p>`;
       try {
-        const student_name = document.getElementById("stuName").value.trim();
-        const batch_name = document.getElementById("stuBatch").value.trim();
-        const monthly_fee = Number(document.getElementById("stuFee").value);
-        const parent_phone = document.getElementById("stuPhone").value.trim();
-        const student_code = document.getElementById("stuCode").value.trim().toUpperCase();
-        const month_year = document.getElementById("feeMonth").value || defaultMonth;
+        const res = await fetch(`${API_BASE}/students`);
+        const data = await res.json();
+        studentsCache = Array.isArray(data) ? data : (data.students || []);
+        renderStudents();
+      } catch (err) {
+        container.innerHTML = `<p class="text-sm text-red-400">Students load nahi ho paaye.</p>`;
+      }
+    }
 
-        const res = await fetch(`${API_BASE}/students/add`, {
+    function renderStudents() {
+      const q = (document.getElementById("searchStudent").value || "").toLowerCase().trim();
+      const container = document.getElementById("studentsContainer");
+
+      const filtered = studentsCache.filter((s) => {
+        const name = (s.name || "").toLowerCase();
+        const batch = (s.batch || "").toLowerCase();
+        return !q || name.includes(q) || batch.includes(q);
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `<p class="text-sm text-slate-400">Koi student nahi mila.</p>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((s) => {
+        const id = s.id;
+        const phone = (s.whatsapp || s.parent_whatsapp || "").replace(/\D/g, "");
+        const waText = encodeURIComponent(
+          `Namaste ${s.name || "Parent"}, Tuition Hub se reminder: ${s.batch || ""} fee ₹${s.fee || ""} pending/update ke liye sampark karein.`
+        );
+        return `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-950 border border-slate-800">
+            <div>
+              <div class="font-semibold text-slate-100">${s.name || "Unnamed"}</div>
+              <div class="text-xs text-slate-400 mt-0.5">
+                Batch: ${s.batch || "-"} • Fee: ₹${s.fee ?? 0} • WhatsApp: ${phone || "-"}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${phone ? `<a href="https://wa.me/${phone}?text=${waText}" target="_blank"
+                class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 text-xs font-medium">
+                WhatsApp
+              </a>` : ""}
+              <button type="button" onclick="deleteStudent('${id}')"
+                class="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 text-xs font-medium">
+                Delete
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("addStudentForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById("stuName").value.trim(),
+        batch: document.getElementById("stuBatch").value.trim(),
+        fee: Number(document.getElementById("stuFee").value || 0),
+        whatsapp: document.getElementById("stuWhatsapp").value.trim()
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/students`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            teacher_id: currentProfile.id,
-            student_name,
-            batch_name,
-            monthly_fee,
-            parent_phone,
-            student_code,
-            month_year
-          })
+          body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to add student");
-
+        if (!res.ok) throw new Error("Failed");
         e.target.reset();
-        await loadTeacherData();
-      } catch (err) {
-        alert("Student add error: " + err.message);
+        showStatus("Student add ho gaya!");
+        switchSection("list");
+      } catch {
+        showStatus("Student add karne mein error aaya.", true);
       }
-    }
+    });
 
-    async function deleteStudent(studentId, studentName) {
-      const ok = confirm(`Kya aap "${studentName}" ko delete karna chahte hain? Uski attendance aur fee records bhi hat jayenge.`);
-      if (!ok) return;
-
+    async function deleteStudent(id) {
       try {
         const res = await fetch(`${API_BASE}/students/delete`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            teacher_id: currentProfile.id,
-            student_id: studentId
-          })
+          body: JSON.stringify({ id })
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Delete failed");
-        await loadTeacherData();
-      } catch (err) {
-        alert("Delete error: " + err.message);
-      }
-    }
-    
-    async function loadTeacherData() {
-      try {
-        const attDate = document.getElementById("attDate").value || todayStr;
-        const feeMonth = document.getElementById("feeMonth").value || defaultMonth;
-
-        const res = await fetch(
-          `${API_BASE}/teacher/data?teacher_id=${encodeURIComponent(currentProfile.id)}&date=${encodeURIComponent(attDate)}&month=${encodeURIComponent(feeMonth)}`
-        );
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Failed to load data");
-
-        const students = data.students || [];
-        const attMap = Object.fromEntries((data.attendance || []).map((r) => [r.student_id, r.status]));
-        const feeMap = Object.fromEntries((data.fees || []).map((r) => [r.student_id, r]));
-
-        const container = document.getElementById("teacherStudentList");
-        container.innerHTML = "";
-
-        if (students.length === 0) {
-          container.innerHTML = `<p class="text-sm text-slate-400">Abhi koi student add nahi hua hai. Upar form se add karein.</p>`;
-          return;
-        }
-
-        for (const s of students) {
-          const status = attMap[s.id] || "Unmarked";
-          const fee = feeMap[s.id] || { status: "Pending", amount: s.monthly_fee };
-          const isPaid = fee.status === "Paid";
-
-          const waText = encodeURIComponent(
-            `Namaste, ${s.student_name} (${s.batch_name}) ki ${feeMonth} ki tuition fee ₹${fee.amount} pending hai. Kripya jald jama kar dein. - ${currentProfile.tuition_name || currentProfile.full_name}`
-          );
-          const cleanPhone = (s.parent_phone || "").replace(/\D/g, "");
-          const waPhone = cleanPhone.length === 10 ? "91" + cleanPhone : cleanPhone;
-
-          const card = document.createElement("div");
-          card.className = "card bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
-          card.innerHTML = `
-            <div>
-              <div class="font-semibold text-white">${s.student_name} <span class="text-xs text-slate-400">(${s.student_code})</span></div>
-              <div class="text-xs text-slate-400">${s.batch_name} • Fee: ₹${s.monthly_fee} • 📱 ${s.parent_phone}</div>
-              <div class="text-xs mt-1">
-                Attendance (${attDate}): <span class="font-semibold ${status === "Present" ? "text-emerald-400" : status === "Absent" ? "text-rose-400" : "text-amber-400"}">${status}</span> •
-                Fee (${feeMonth}): <span class="font-semibold ${isPaid ? "text-emerald-400" : "text-rose-400"}">${fee.status}</span>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="markAtt('${s.id}', 'Present')" class="btn-sm px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-700 text-xs font-semibold">Present</button>
-              <button type="button" onclick="markAtt('${s.id}', 'Absent')" class="btn-sm px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700 text-xs font-semibold">Absent</button>
-              <button type="button" onclick="toggleFee('${s.id}', ${s.monthly_fee}, '${isPaid ? "Pending" : "Paid"}')" class="btn-sm px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-700 text-xs font-semibold">${isPaid ? "Mark Pending" : "Mark Paid"}</button>
-              ${!isPaid && waPhone ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="btn-sm px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
-            <button type="button" onclick="deleteStudent('${s.id}', '${s.student_name.replace(/'/g, "\\'")}')" class="btn-sm px-3 py-1.5 rounded-lg bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 text-xs font-semibold">Delete</button>
-            </div>
-          `;
-          container.appendChild(card);
-        }
-      } catch (err) {
-        showNotice("Teacher data load error: " + (err.message || err));
+        if (!res.ok) throw new Error("Failed");
+        studentsCache = studentsCache.filter((item) => String(item.id) !== String(id));
+        renderStudents();
+        showStatus("Student delete ho gaya.");
+      } catch {
+        showStatus("Student delete nahi ho paaya.", true);
       }
     }
 
-    async function markAtt(studentId, status) {
-      try {
-        const date = document.getElementById("attDate").value || todayStr;
-        const res = await fetch(`${API_BASE}/attendance/mark`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            teacher_id: currentProfile.id,
-            student_id: studentId,
-            date,
-            status
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Attendance error");
-        await loadTeacherData();
-      } catch (err) {
-        alert("Attendance error: " + err.message);
-      }
-    }
-
-    async function toggleFee(studentId, amount, newStatus) {
-      try {
-        const month_year = document.getElementById("feeMonth").value || defaultMonth;
-        const res = await fetch(`${API_BASE}/fees/toggle`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            teacher_id: currentProfile.id,
-            student_id: studentId,
-            month_year,
-            amount,
-            status: newStatus,
-            paid_date: newStatus === "Paid" ? todayStr : null
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Fee update error");
-        await loadTeacherData();
-      } catch (err) {
-        alert("Fee update error: " + err.message);
-      }
-    }
-
-    async function loadParentData() {
-      try {
-        const res = await fetch(`${API_BASE}/parent/data?parent_id=${encodeURIComponent(currentProfile.id)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Parent data error");
-
-        const students = data.students || [];
-        if (students.length === 0) {
-          document.getElementById("parentChildCard").innerHTML = `<p class="text-sm text-amber-400">Aapki ID abhi kisi student se link nahi hui hai. Teacher se Tuition Code aur Student Code verify karein.</p>`;
-          return;
-        }
-
-        const child = students[0];
-        document.getElementById("parentChildCard").innerHTML = `
-          <h2 class="text-lg font-bold text-white">${child.student_name}</h2>
-          <p class="text-xs text-slate-400">Batch: ${child.batch_name} • Student Code: ${child.student_code} • Monthly Fee: ₹${child.monthly_fee}</p>
-        `;
-
-        const att = data.attendance || [];
-        document.getElementById("parentAttendanceList").innerHTML = att.length
-          ? att.map((a) => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${a.date}</span><span class="font-semibold ${a.status === "Present" ? "text-emerald-400" : "text-rose-400"}">${a.status}</span></div>`).join("")
-          : `<p class="text-slate-400">Abhi attendance record nahi hai.</p>`;
-
-        const fees = data.fees || [];
-        document.getElementById("parentFeeList").innerHTML = fees.length
-          ? fees.map((f) => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${f.month_year} — ₹${f.amount}</span><span class="font-semibold ${f.status === "Paid" ? "text-emerald-400" : "text-rose-400"}">${f.status}</span></div>`).join("")
-          : `<p class="text-slate-400">Abhi fee record nahi hai.</p>`;
-      } catch (err) {
-        showNotice("Parent data load error: " + (err.message || err));
-      }
-    }
-
-    function logout() {
+    document.getElementById("logoutBtn").addEventListener("click", () => {
       localStorage.removeItem("tuition_user");
-      window.location.replace("index.html");
-    }
-
-    init();
+      window.location.href = "./index.html";
+    });
   </script>
 </body>
 </html>
