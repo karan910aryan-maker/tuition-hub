@@ -154,6 +154,27 @@
       }
     }
 
+    async function deleteStudent(studentId, studentName) {
+      const ok = confirm(`Kya aap "${studentName}" ko delete karna chahte hain? Uski attendance aur fee records bhi hat jayenge.`);
+      if (!ok) return;
+
+      try {
+        const res = await fetch(`${API_BASE}/students/delete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teacher_id: currentProfile.id,
+            student_id: studentId
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Delete failed");
+        await loadTeacherData();
+      } catch (err) {
+        alert("Delete error: " + err.message);
+      }
+    }
+    
     async function loadTeacherData() {
       try {
         const attDate = document.getElementById("attDate").value || todayStr;
@@ -204,6 +225,7 @@
               <button type="button" onclick="markAtt('${s.id}', 'Absent')" class="btn-sm px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-700 text-xs font-semibold">Absent</button>
               <button type="button" onclick="toggleFee('${s.id}', ${s.monthly_fee}, '${isPaid ? "Pending" : "Paid"}')" class="btn-sm px-3 py-1.5 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-700 text-xs font-semibold">${isPaid ? "Mark Pending" : "Mark Paid"}</button>
               ${!isPaid && waPhone ? `<a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" class="btn-sm px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">WhatsApp</a>` : ""}
+            <button type="button" onclick="deleteStudent('${s.id}', '${s.student_name.replace(/'/g, "\\'")}')" class="btn-sm px-3 py-1.5 rounded-lg bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 text-xs font-semibold">Delete</button>
             </div>
           `;
           container.appendChild(card);
