@@ -65,37 +65,10 @@
     </section>
   </main>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import {
-      getFirestore,
-      collection,
-      doc,
-      getDoc,
-      getDocs,
-      addDoc,
-      setDoc,
-      query,
-      where
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  <script>
+    const API_BASE = "https://tuition-api.karan910aryan.workers.dev";
 
-    const firebaseConfig = {
-      apiKey: "YOUR_FIREBASE_API_KEY",
-      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-      projectId: "YOUR_PROJECT_ID",
-      storageBucket: "YOUR_PROJECT_ID.appspot.com",
-      messagingSenderId: "YOUR_SENDER_ID",
-      appId: "YOUR_APP_ID"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-
-    let currentUser = null;
     let currentProfile = null;
-
     const now = new Date();
     const todayStr = now.toISOString().split("T")[0];
     const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -109,21 +82,14 @@
       el.classList.remove("hidden");
     }
 
-    onAuthStateChanged(auth, async (user) => {
-      if (!user) {
+    async function init() {
+      const raw = localStorage.getItem("tuition_user");
+      if (!raw) {
         window.location.href = "index.html";
         return;
       }
-      currentUser = user;
+      currentProfile = JSON.parse(raw);
 
-      const profSnap = await getDoc(doc(db, "profiles", user.uid));
-      if (!profSnap.exists()) {
-        document.getElementById("headerSub").textContent = "Profile not found";
-        showNotice("Aapka profile record database mein nahi mila. Kripya Logout karke dubara signup karein.");
-        return;
-      }
-
-      currentProfile = profSnap.data();
       document.getElementById("headerTitle").textContent = currentProfile.tuition_name || "Tuition Hub";
       document.getElementById("headerSub").textContent = currentProfile.role === "teacher"
         ? `Teacher: ${currentProfile.full_name} • Code: ${currentProfile.tuition_code}`
@@ -136,9 +102,9 @@
         document.getElementById("parentView").classList.remove("hidden");
         await loadParentData();
       }
-    });
+    }
 
-    window.addStudent = async function (e) {
+    async function addStudent(e) {
       e.preventDefault();
       try {
         const student_name = document.getElementById("stuName").value.trim();
@@ -148,53 +114,43 @@
         const student_code = document.getElementById("stuCode").value.trim().toUpperCase();
         const month_year = document.getElementById("feeMonth").value || defaultMonth;
 
-        const stuRef = await addDoc(collection(db, "students"), {
-          teacher_id: currentUser.uid,
-          parent_id: null,
-          student_name,
-          batch_name,
-          monthly_fee,
-          parent_phone,
-          student_code,
-          created_at: new Date().toISOString()
+        const res = await fetch(`${API_BASE}/students/add`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teacher_id: currentProfile.id,
+            student_name,
+            batch_name,
+            monthly_fee,
+            parent_phone,
+            student_code,
+            month_year
+          })
         });
-
-        await setDoc(doc(db, "fees", `${stuRef.id}_${month_year}`), {
-          teacher_id: currentUser.uid,
-          student_id: stuRef.id,
-          month_year,
-          amount: monthly_fee,
-          status: "Pending",
-          paid_date: null,
-          created_at: new Date().toISOString()
-        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to add student");
 
         e.target.reset();
         await loadTeacherData();
       } catch (err) {
         alert("Student add error: " + err.message);
       }
-    };
+    }
 
-    window.loadTeacherData = async function () {
+    async function loadTeacherData() {
       try {
         const attDate = document.getElementById("attDate").value || todayStr;
         const feeMonth = document.getElementById("feeMonth").value || defaultMonth;
 
-        const stuSnap = await getDocs(query(collection(db, "students"), where("teacher_id", "==", currentUser.uid)));
-        const students = stuSnap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
-
-        const attSnap = await getDocs(
-          query(collection(db, "attendance"), where("teacher_id", "==", currentUser.uid), where("date", "==", attDate))
+        const res = await fetch(
+          `${API_BASE}/teacher/data?teacher_id=${encodeURIComponent(currentProfile.id)}&date=${encodeURIComponent(attDate)}&month=${encodeURIComponent(feeMonth)}`
         );
-        const feeSnap = await getDocs(
-          query(collection(db, "fees"), where("teacher_id", "==", currentUser.uid), where("month_year", "==", feeMonth))
-        );
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load data");
 
-        const attMap = Object.fromEntries(attSnap.docs.map((d) => [d.data().student_id, d.data().status]));
-        const feeMap = Object.fromEntries(feeSnap.docs.map((d) => [d.data().student_id, d.data()]));
+        const students = data.students || [];
+        const attMap = Object.fromEntries((data.attendance || []).map((r) => [r.student_id, r.status]));
+        const feeMap = Object.fromEntries((data.fees || []).map((r) => [r.student_id, r]));
 
         const container = document.getElementById("teacherStudentList");
         container.innerHTML = "";
@@ -238,46 +194,59 @@
       } catch (err) {
         showNotice("Teacher data load error: " + err.message);
       }
-    };
+    }
 
-    window.markAtt = async function (studentId, status) {
+    async function markAtt(studentId, status) {
       try {
         const date = document.getElementById("attDate").value || todayStr;
-        await setDoc(doc(db, "attendance", `${studentId}_${date}`), {
-          teacher_id: currentUser.uid,
-          student_id: studentId,
-          date,
-          status
+        const res = await fetch(`${API_BASE}/attendance/mark`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teacher_id: currentProfile.id,
+            student_id: studentId,
+            date,
+            status
+          })
         });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Attendance error");
         await loadTeacherData();
       } catch (err) {
         alert("Attendance error: " + err.message);
       }
-    };
+    }
 
-    window.toggleFee = async function (studentId, amount, newStatus) {
+    async function toggleFee(studentId, amount, newStatus) {
       try {
         const month_year = document.getElementById("feeMonth").value || defaultMonth;
-        await setDoc(doc(db, "fees", `${studentId}_${month_year}`), {
-          teacher_id: currentUser.uid,
-          student_id: studentId,
-          month_year,
-          amount,
-          status: newStatus,
-          paid_date: newStatus === "Paid" ? todayStr : null,
-          created_at: new Date().toISOString()
-        }, { merge: true });
+        const res = await fetch(`${API_BASE}/fees/toggle`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            teacher_id: currentProfile.id,
+            student_id: studentId,
+            month_year,
+            amount,
+            status: newStatus,
+            paid_date: newStatus === "Paid" ? todayStr : null
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Fee update error");
         await loadTeacherData();
       } catch (err) {
         alert("Fee update error: " + err.message);
       }
-    };
+    }
 
     async function loadParentData() {
       try {
-        const stuSnap = await getDocs(query(collection(db, "students"), where("parent_id", "==", currentUser.uid)));
-        const students = stuSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const res = await fetch(`${API_BASE}/parent/data?parent_id=${encodeURIComponent(currentProfile.id)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Parent data error");
 
+        const students = data.students || [];
         if (students.length === 0) {
           document.getElementById("parentChildCard").innerHTML = `<p class="text-sm text-amber-400">Aapki ID abhi kisi student se link nahi hui hai. Teacher se Tuition Code aur Student Code verify karein.</p>`;
           return;
@@ -289,14 +258,12 @@
           <p class="text-xs text-slate-400">Batch: ${child.batch_name} • Student Code: ${child.student_code} • Monthly Fee: ₹${child.monthly_fee}</p>
         `;
 
-        const attSnap = await getDocs(query(collection(db, "attendance"), where("student_id", "==", child.id)));
-        const att = attSnap.docs.map((d) => d.data()).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 20);
+        const att = data.attendance || [];
         document.getElementById("parentAttendanceList").innerHTML = att.length
           ? att.map((a) => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${a.date}</span><span class="font-semibold ${a.status === "Present" ? "text-emerald-400" : "text-rose-400"}">${a.status}</span></div>`).join("")
           : `<p class="text-slate-400">Abhi attendance record nahi hai.</p>`;
 
-        const feeSnap = await getDocs(query(collection(db, "fees"), where("student_id", "==", child.id)));
-        const fees = feeSnap.docs.map((d) => d.data()).sort((a, b) => (b.month_year || "").localeCompare(a.month_year || ""));
+        const fees = data.fees || [];
         document.getElementById("parentFeeList").innerHTML = fees.length
           ? fees.map((f) => `<div class="flex justify-between py-1.5 border-b border-slate-800"><span>${f.month_year} — ₹${f.amount}</span><span class="font-semibold ${f.status === "Paid" ? "text-emerald-400" : "text-rose-400"}">${f.status}</span></div>`).join("")
           : `<p class="text-slate-400">Abhi fee record nahi hai.</p>`;
@@ -305,10 +272,12 @@
       }
     }
 
-    window.logout = async function () {
-      await signOut(auth);
+    function logout() {
+      localStorage.removeItem("tuition_user");
       window.location.href = "index.html";
-    };
+    }
+
+    init();
   </script>
 </body>
 </html>
