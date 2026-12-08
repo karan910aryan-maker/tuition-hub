@@ -3,198 +3,404 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tuition Hub — Login & Register</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0f172a" />
+  <title>Tuition Hub — Login</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
-  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
-    <div class="text-center mb-6">
-      <h1 class="text-2xl font-bold text-white">Tuition Hub</h1>
-      <p class="text-sm text-slate-400 mt-1">Attendance, Fees & Parent Portal</p>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center px-4 py-8">
+  <div class="w-full max-w-md space-y-5">
+
+    <!-- Top Brand & API Config Trigger -->
+    <div class="flex items-center justify-between">
+      <div>
+        <span class="inline-block text-xs uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold">
+          TEACHER PORTAL
+        </span>
+        <h1 class="text-2xl font-bold mt-1.5">Tuition Hub</h1>
+        <p class="text-xs text-slate-400 mt-0.5">Students, Attendance & Fee Management</p>
+      </div>
+      <button
+        type="button"
+        onclick="toggleApiBox()"
+        class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs text-slate-300">
+        API URL
+      </button>
     </div>
 
-    <div class="grid grid-cols-2 gap-2 bg-slate-800 p-1 rounded-xl mb-5">
-      <button id="tabLogin" type="button" onclick="setMode('login')" class="py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950">Login</button>
-      <button id="tabSignup" type="button" onclick="setMode('signup')" class="py-2 rounded-lg text-sm font-semibold text-slate-300">Create ID</button>
+    <!-- Cloudflare Worker API URL Box -->
+    <div id="apiConfigBox" class="hidden bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+      <div class="text-xs font-semibold text-amber-300">Cloudflare Worker API URL</div>
+      <div class="flex gap-2">
+        <input
+          id="apiUrlInput"
+          type="url"
+          placeholder="https://tuition-api.your-subdomain.workers.dev"
+          class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs focus:outline-none focus:border-emerald-500" />
+        <button
+          type="button"
+          onclick="saveApiBase()"
+          class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+          Save
+        </button>
+      </div>
     </div>
 
-    <div id="msgBox" class="hidden mb-4 p-3 rounded-lg text-sm"></div>
+    <!-- Alert / Status Box -->
+    <div id="statusBox" class="hidden px-4 py-3 rounded-xl text-sm"></div>
 
-    <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Email</label>
-        <input id="loginEmail" type="email" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500" placeholder="you@example.com" />
-      </div>
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Password</label>
-        <input id="loginPassword" type="password" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500" placeholder="••••••••" />
-      </div>
-      <button id="loginBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Login</button>
-    </form>
+    <!-- Main Auth Card -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
 
-    <form id="signupForm" onsubmit="handleSignup(event)" class="space-y-4 hidden">
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">I am a</label>
-        <select id="roleSelect" onchange="toggleRoleFields()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white">
-          <option value="teacher">Teacher (New Tuition Setup)</option>
-          <option value="parent">Parent (Link with Tuition)</option>
-        </select>
-      </div>
-
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Full Name</label>
-        <input id="fullName" type="text" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="Your full name" />
+      <!-- Login / Register Mode Switch -->
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
+        <button
+          id="tabLogin"
+          type="button"
+          onclick="setAuthMode('login')"
+          class="py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition">
+          Login
+        </button>
+        <button
+          id="tabSignup"
+          type="button"
+          onclick="setAuthMode('signup')"
+          class="py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 transition">
+          Create Account
+        </button>
       </div>
 
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Phone Number</label>
-        <input id="phone" type="tel" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="9876543210" />
-      </div>
-
-      <div id="teacherFields" class="space-y-3">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Tuition / Coaching Name</label>
-          <input id="tuitionName" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="Bright Minds Tuition" />
+      <!-- Auth Form -->
+      <form id="authForm" class="space-y-4">
+        <div id="nameField" class="hidden">
+          <label class="block text-xs text-slate-400 mb-1">Teacher / Tuition Name</label>
+          <input
+            id="authName"
+            type="text"
+            placeholder="e.g. Karan Sir Classes"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
         </div>
+
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Custom Tuition Code (Parents will use this)</label>
-          <input id="tuitionCode" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase" placeholder="E.G. PRIYA-101" />
+          <label class="block text-xs text-slate-400 mb-1">Email Address</label>
+          <input
+            id="authEmail"
+            type="email"
+            required
+            placeholder="teacher@example.com"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
         </div>
-      </div>
 
-      <div id="parentFields" class="space-y-3 hidden">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Teacher's Tuition Code</label>
-          <input id="linkTuitionCode" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase" placeholder="E.G. PRIYA-101" />
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs text-slate-400">Password</label>
+            <button
+              type="button"
+              onclick="openForgotModal()"
+              class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">
+              Forgot Password?
+            </button>
+          </div>
+          <input
+            id="authPassword"
+            type="password"
+            required
+            minlength="4"
+            placeholder="••••••••"
+            class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
         </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Student Code (Given by Teacher)</label>
-          <input id="linkStudentCode" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white uppercase" placeholder="E.G. STU-101" />
+
+        <button
+          id="authSubmitBtn"
+          type="submit"
+          class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
+          Login to Dashboard
+        </button>
+      </form>
+    </div>
+
+    <!-- Forgot Password Modal -->
+    <div id="forgotModal" class="hidden fixed inset-0 z-50 bg-black/75 flex items-center justify-center px-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-lg font-bold">Forgot Password</h2>
+            <p class="text-xs text-slate-400">Reset code lekar naya password set karo</p>
+          </div>
+          <button
+            type="button"
+            onclick="closeForgotModal()"
+            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">
+            Close
+          </button>
         </div>
-      </div>
 
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Email</label>
-        <input id="signupEmail" type="email" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="you@example.com" />
-      </div>
+        <div id="forgotMsg" class="hidden px-3.5 py-2.5 rounded-xl text-xs"></div>
 
-      <div>
-        <label class="block text-xs text-slate-400 mb-1">Password (min 6 chars)</label>
-        <input id="signupPassword" type="password" minlength="6" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white" placeholder="••••••••" />
-      </div>
+        <!-- Step 1: Request Reset Code -->
+        <div class="space-y-3">
+          <label class="block text-xs text-slate-400">Registered Email</label>
+          <div class="flex gap-2">
+            <input
+              id="forgotEmail"
+              type="email"
+              placeholder="teacher@example.com"
+              class="flex-1 px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+            <button
+              id="sendCodeBtn"
+              type="button"
+              onclick="requestResetCode()"
+              class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold whitespace-nowrap">
+              Send Code
+            </button>
+          </div>
+        </div>
 
-      <button id="signupBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition">Create Account</button>
-    </form>
+        <!-- Step 2: Reset With Code + New Password -->
+        <form id="resetPasswordForm" class="space-y-3 pt-2 border-t border-slate-800">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Reset Code (OTP)</label>
+            <input
+              id="resetCodeInput"
+              type="text"
+              required
+              placeholder="6-digit code"
+              class="w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">New Password</label>
+            <input
+              id="newPasswordInput"
+              type="password"
+              required
+              minlength="4"
+              placeholder="Naya password likho"
+              class="w-full px-3.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <button
+            id="resetSubmitBtn"
+            type="submit"
+            class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">
+            Update Password
+          </button>
+        </form>
+      </div>
+    </div>
+
   </div>
 
   <script>
-    const API_BASE = "https://tuition-api.karan910aryan.workers.dev";
+    // Apne Cloudflare Worker URL ke hisaab se DEFAULT_API_BASE set karein
+    const DEFAULT_API_BASE = "https://tuition-api.karan910aryan-maker.workers.dev";
+    let authMode = "login";
 
-    if (localStorage.getItem("tuition_user")) {
-      window.location.href = "dashboard.html";
+    function getApiBase() {
+      const saved = (localStorage.getItem("tuition_api_base") || "").trim().replace(/\/+$/, "");
+      return saved || DEFAULT_API_BASE.replace(/\/+$/, "");
     }
 
-    function showMsg(text, isError = false) {
-      const box = document.getElementById("msgBox");
-      box.textContent = text;
-      box.className = `mb-4 p-3 rounded-lg text-sm ${
+    function toggleApiBox(forceShow = null) {
+      const box = document.getElementById("apiConfigBox");
+      document.getElementById("apiUrlInput").value = getApiBase();
+      if (forceShow === true) box.classList.remove("hidden");
+      else if (forceShow === false) box.classList.add("hidden");
+      else box.classList.toggle("hidden");
+    }
+
+    function saveApiBase() {
+      const val = (document.getElementById("apiUrlInput").value || "").trim().replace(/\/+$/, "");
+      if (!val.startsWith("https://")) {
+        showStatus("Valid https:// Worker URL daalein.", true);
+        return;
+      }
+      localStorage.setItem("tuition_api_base", val);
+      toggleApiBox(false);
+      showStatus("Worker API URL save ho gaya!");
+    }
+
+    // Agar pehle se session hai toh seedha dashboard par bhejo
+    const existingSession = localStorage.getItem("tuition_user");
+    if (existingSession) {
+      try {
+        const parsed = JSON.parse(existingSession);
+        if (parsed && (parsed.email || parsed.id)) {
+          window.location.href = "./dashboard.html";
+        }
+      } catch {}
+    }
+
+    function showStatus(msg, isError = false) {
+      const box = document.getElementById("statusBox");
+      box.textContent = msg;
+      box.className = `px-4 py-3 rounded-xl text-sm ${
         isError
-          ? "bg-red-950 text-red-300 border border-red-800"
-          : "bg-emerald-950 text-emerald-300 border border-emerald-800"
+          ? "bg-red-500/15 border border-red-500/40 text-red-300"
+          : "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
       }`;
       box.classList.remove("hidden");
     }
 
-    function setMode(mode) {
+    function showForgotMsg(msg, isError = false) {
+      const box = document.getElementById("forgotMsg");
+      box.textContent = msg;
+      box.className = `px-3.5 py-2.5 rounded-xl text-xs ${
+        isError
+          ? "bg-red-500/15 border border-red-500/40 text-red-300"
+          : "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
+      }`;
+      box.classList.remove("hidden");
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
       const isLogin = mode === "login";
-      document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
-      document.getElementById("signupForm").classList.toggle("hidden", isLogin);
+      document.getElementById("nameField").classList.toggle("hidden", isLogin);
+      document.getElementById("authName").required = !isLogin;
+      document.getElementById("authSubmitBtn").textContent = isLogin
+        ? "Login to Dashboard"
+        : "Create Account";
+
       document.getElementById("tabLogin").className = isLogin
-        ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950"
-        : "py-2 rounded-lg text-sm font-semibold text-slate-300";
+        ? "py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition"
+        : "py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 transition";
+
       document.getElementById("tabSignup").className = !isLogin
-        ? "py-2 rounded-lg text-sm font-semibold bg-emerald-500 text-slate-950"
-        : "py-2 rounded-lg text-sm font-semibold text-slate-300";
+        ? "py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition"
+        : "py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-slate-200 transition";
     }
 
-    function toggleRoleFields() {
-      const role = document.getElementById("roleSelect").value;
-      document.getElementById("teacherFields").classList.toggle("hidden", role !== "teacher");
-      document.getElementById("parentFields").classList.toggle("hidden", role !== "parent");
-    }
-
-    async function handleLogin(e) {
-      e.preventDefault();
-      const btn = document.getElementById("loginBtn");
-      btn.disabled = true;
-      btn.textContent = "Logging in...";
+    async function apiRequest(path, options = {}) {
+      const url = `${getApiBase()}${path}`;
       try {
-        const email = document.getElementById("loginEmail").value.trim();
-        const password = document.getElementById("loginPassword").value;
-        const res = await fetch(`${API_BASE}/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password })
+        const res = await fetch(url, {
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+          ...options
         });
-        const data = await res.json();
-        if (!res.ok || !data.user) throw new Error(data.error || "Login failed");
-        localStorage.setItem("tuition_user", JSON.stringify(data.user));
-        window.location.href = "dashboard.html";
+        const text = await res.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+        if (!res.ok) {
+          const msg = (data && data.error) || (typeof data === "string" ? data : `HTTP ${res.status}`);
+          throw new Error(msg);
+        }
+        return data;
       } catch (err) {
-        showMsg(err.message || "Login failed", true);
-        btn.disabled = false;
-        btn.textContent = "Login";
+        if (err.message === "Failed to fetch") {
+          toggleApiBox(true);
+          throw new Error("Worker URL connect nahi ho raha. Upar sahi API URL save karo.");
+        }
+        throw err;
       }
     }
 
-    async function handleSignup(e) {
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const btn = document.getElementById("signupBtn");
+      const btn = document.getElementById("authSubmitBtn");
+      const originalText = btn.textContent;
       btn.disabled = true;
-      btn.textContent = "Creating Account...";
+      btn.textContent = "Please wait...";
+
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      const name = document.getElementById("authName").value.trim();
+
+      const endpoint = authMode === "login" ? "/auth/login" : "/auth/register";
+      const payload = authMode === "login"
+        ? { email, password }
+        : { name, email, password, role: "TEACHER" };
+
       try {
-        const role = document.getElementById("roleSelect").value;
-        const full_name = document.getElementById("fullName").value.trim();
-        const phone = document.getElementById("phone").value.trim();
-        const email = document.getElementById("signupEmail").value.trim();
-        const password = document.getElementById("signupPassword").value;
-        const tuition_name = document.getElementById("tuitionName").value.trim();
-        const tuition_code = document.getElementById("tuitionCode").value.trim();
-        const link_tuition_code = document.getElementById("linkTuitionCode").value.trim();
-        const link_student_code = document.getElementById("linkStudentCode").value.trim();
-
-        const res = await fetch(`${API_BASE}/signup`, {
+        const data = await apiRequest(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            role,
-            full_name,
-            phone,
-            email,
-            password,
-            tuition_name,
-            tuition_code,
-            link_tuition_code,
-            link_student_code
-          })
+          body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        if (!res.ok || !data.user) throw new Error(data.error || "Signup failed");
 
-        localStorage.setItem("tuition_user", JSON.stringify(data.user));
-        const codeMsg = data.user.role === "teacher" && data.user.tuition_code
-          ? ` Tuition Code: ${data.user.tuition_code}`
-          : "";
-        showMsg(`Account ban gaya!${codeMsg} Dashboard khul raha hai...`);
-        setTimeout(() => (window.location.href = "dashboard.html"), 1000);
+        const userSession = {
+          id: data?.user?.id || data?.id || email,
+          name: data?.user?.name || name || "Teacher",
+          email: data?.user?.email || email,
+          role: "TEACHER",
+          token: data?.token || ""
+        };
+
+        localStorage.setItem("tuition_user", JSON.stringify(userSession));
+        window.location.href = "./dashboard.html";
       } catch (err) {
-        showMsg(err.message || "Signup failed", true);
+        showStatus(err.message || "Authentication failed.", true);
+      } finally {
         btn.disabled = false;
-        btn.textContent = "Create Account";
+        btn.textContent = originalText;
+      }
+    });
+
+    function openForgotModal() {
+      document.getElementById("forgotEmail").value = document.getElementById("authEmail").value.trim();
+      document.getElementById("forgotMsg").classList.add("hidden");
+      document.getElementById("forgotModal").classList.remove("hidden");
+    }
+
+    function closeForgotModal() {
+      document.getElementById("forgotModal").classList.add("hidden");
+    }
+
+    async function requestResetCode() {
+      const email = document.getElementById("forgotEmail").value.trim();
+      if (!email) {
+        showForgotMsg("Pehle registered email daalein.", true);
+        return;
+      }
+
+      const btn = document.getElementById("sendCodeBtn");
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+
+      try {
+        const data = await apiRequest("/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email })
+        });
+        const extra = data?.dev_reset_code ? ` Code: ${data.dev_reset_code}` : "";
+        showForgotMsg((data?.message || "Reset code bhej diya gaya hai.") + extra);
+      } catch (err) {
+        showForgotMsg(err.message || "Reset code bhejne mein error aaya.", true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Send Code";
       }
     }
+
+    document.getElementById("resetPasswordForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("forgotEmail").value.trim();
+      const reset_code = document.getElementById("resetCodeInput").value.trim();
+      const new_password = document.getElementById("newPasswordInput").value;
+
+      if (!email) {
+        showForgotMsg("Email field khali nahi hona chahiye.", true);
+        return;
+      }
+
+      const btn = document.getElementById("resetSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Updating...";
+
+      try {
+        await apiRequest("/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({ email, reset_code, new_password })
+        });
+
+        document.getElementById("authEmail").value = email;
+        document.getElementById("authPassword").value = "";
+        closeForgotModal();
+        showStatus("Password reset ho gaya! Ab naye password se login karein.");
+      } catch (err) {
+        showForgotMsg(err.message || "Password reset nahi ho paaya.", true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Update Password";
+      }
+    });
   </script>
 </body>
 </html>
